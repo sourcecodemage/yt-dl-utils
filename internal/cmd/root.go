@@ -30,5 +30,5 @@ type CLI struct {
 	DownloadVideos          DownloadVideosCmd          `cmd:"" help:"Download youtube videos and their metadata to the DstDir"`
 	DownloadVideoMetadata   DownloadVideoMetadataCmd   `cmd:"" help:"Downloads youtube video metadata."`
 	DownloadChannelMetadata DownloadChannelMetadataCmd `cmd:"" help:"Downloads youtube channel metadata."`
-	RenameFiles             RenameFilesCmd             `cmd:"" help:"Rename files according to standard format and metadata in info.json file."`
+	RenameVideoFiles        RenameVideoFilesCmd        `cmd:"" help:"Rename video files according to standard format and metadata in info.json file."`
 }

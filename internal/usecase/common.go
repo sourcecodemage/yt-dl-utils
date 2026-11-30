@@ -11,6 +11,17 @@ import (
 	"strings"
 )
 
+// Regular expressions regexp
+// Pattern is for an uncompiled naming pattern
+// RE indicates a compiled regular expression.
+var channelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.info\.json$`)
+var videoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.info\.json$`)
+var videoFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.mkv$`)
+var videoNfoFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.nfo$`)
+var videoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.jpg$`)
+
+// TODO replace hard coded regular expressions with these variables
+
 // copyFile copies file from the source path to the destination path and returns error.
 func copyFile(src_file_path, dst_file_path string) error {
 	// Open the source file
@@ -55,7 +66,7 @@ func safeString(input string) string {
 // findFiles performs resursive search from root_dir_path down for files matching regular expression.
 // Hidden directories and files are skipped
 // Returns a string slice of complete file paths
-func findFiles(root_dir_path, file_regexp string) ([]string, error) {
+func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 	var matches []string
 
 	err := filepath.WalkDir(root_dir_path, func(path string, d fs.DirEntry, err error) error {
@@ -67,16 +78,9 @@ func findFiles(root_dir_path, file_regexp string) ([]string, error) {
 			return nil // Skip the hidden file
 		}
 
-		// Check if it's a file and matches the target extension. Excludes apple nfo metadata files starting with "._" and other hidden files.
-		// if !d.IsDir() && strings.HasSuffix(strings.ToLower(path), file_extension) {
-		// if !d.IsDir() && strings.HasSuffix(strings.ToLower(path), file_extension) && !strings.HasPrefix(filepath.Base(path), "._") {
+		// Check if it's a file and matches the target regular expression pattern. Excludes apple nfo metadata files starting with "._" and other hidden files.
 		if !d.IsDir() {
-			match, err := regexp.MatchString(file_regexp, path)
-			if err != nil {
-				return err // Stop walking if a directory cannot be read
-			}
-
-			if match {
+			if regex.MatchString(path) {
 				matches = append(matches, path)
 			}
 		}
