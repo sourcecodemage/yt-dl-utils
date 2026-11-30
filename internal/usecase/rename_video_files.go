@@ -20,6 +20,21 @@ import (
 // Changes file modified datetime to match upload date
 // At least a video info.json file and video file are required for the rename to occur.
 func renameVideoFiles(src_dir, dst_dir string, force bool) error {
+	if dst_dir == "" {
+		dst_dir = src_dir
+	}
+	if src_dir == "" {
+		return fmt.Errorf("source directory cannot be empty")
+	}
+	// check if source directory exists
+	if _, err := os.Stat(src_dir); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("source directory does not exist: %s", src_dir)
+	}
+	// check if destination directory exists
+	if _, err := os.Stat(dst_dir); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("destination directory does not exist: %s", dst_dir)
+	}
+
 	// find video info json files. infojson files and matching video files are required for renaming.
 	infoJsonFiles, err := findFiles(src_dir, videoInfoJsonFileRegex)
 	if err != nil {
@@ -103,7 +118,12 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 		}
 
 		// Calculate new base name and path since that will be the same for all files except for the extension.  'library_dir/channel [channel id]/title [video id]'
-		var dsCommonPath = filepath.Join(dst_dir, fmt.Sprintf("%s [%s]", videoInfoJson.Channel, videoInfoJson.Channel_id), fmt.Sprintf("%s [%s]", videoInfoJson.Title, videoInfoJson.Id))
+		sanitizedChannelName := sanitizeFilename(videoInfoJson.Channel, false, nil)
+		sanitizedChannelId := sanitizeFilename(videoInfoJson.Channel_id, false, new(true))
+		sanitizedVideoTitle := sanitizeFilename(videoInfoJson.Title, false, nil)
+		sanitizedVideoId := sanitizeFilename(videoInfoJson.Id, false, new(true))
+
+		var dsCommonPath = filepath.Join(dst_dir, fmt.Sprintf("%s [%s]", sanitizedChannelName, sanitizedChannelId), fmt.Sprintf("%s [%s]", sanitizedVideoTitle, sanitizedVideoId))
 
 		// rename the info.json file
 		newInfoJsonFilePath := dsCommonPath + ".info.json"

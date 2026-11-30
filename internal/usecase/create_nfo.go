@@ -108,20 +108,20 @@ func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error 
 // createEpisodeNfoFiles uses info.json file to generate episode information and create an episode nfo file. Returns error if there is an issue.
 func createEpisodeNfoFiles(root_dir string, force bool) error {
 	// find video info json files
-	infojson_files, err := findFiles(root_dir, `^.+\s\[\w{11}\]\.info\.json$`)
+	infojson_files, err := findFiles(root_dir, videoInfoJsonFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding info.json files. Error: %v", err)
 	}
 	err = nil
 
 	// Get list of existing video nfo files to avoid overwriting unless necessary
-	nfo_files, err := findFiles(root_dir, `^.+\s\[\w{11}\]\.nfo$`)
+	nfo_files, err := findFiles(root_dir, videoNfoFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding nfo files. Error: %v", err)
 	}
 
 	// Find all video files
-	video_files, err := findFiles(root_dir, ".mkv")
+	video_files, err := findFiles(root_dir, videoFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding video files. Error: %v", err)
 	}
@@ -219,14 +219,14 @@ func createShowNfoFile(channel_infojson *channelInfoJson, nfo_file string) error
 
 func createShowNfoFiles(root_dir string, force bool) error {
 	// find show info json files
-	infojson_files, err := findFiles(root_dir, `^.+\s\[UC\w{22}\]\.info\.json$`)
+	infojson_files, err := findFiles(root_dir, channelInfoJsonFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding show info.json files. Error: %v", err)
 	}
 	err = nil
 
 	// Get list of existing tvshow nfo files to avoid overwriting unless necessary
-	nfo_files, err := findFiles(root_dir, `^tvshow\.nfo$`)
+	nfo_files, err := findFiles(root_dir, channelNfoFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding show nfo files. Error: %v", err)
 	}
@@ -280,14 +280,14 @@ func createShowThumbnailFile(file_path string) error {
 
 func createShowThumbnailFiles(root_dir string, force bool) error {
 	// Find channel thumbnail files which we'll copy to show.jpg
-	channel_thumbnail_files, err := findFiles(root_dir, `^.+\s\[UC\w{22}\]\.jpg$`)
+	channel_thumbnail_files, err := findFiles(root_dir, channelThumbnailFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding channel thumbnail files. Error: %v", err)
 	}
 	err = nil
 
 	// Get list of existing show thumbnail files to avoid overwriting unless necessary
-	show_thumbnail_files, err := findFiles(root_dir, `^show\.jpg$`)
+	show_thumbnail_files, err := findFiles(root_dir, channelPosterFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding show thumbnail files files. Error: %v", err)
 	}

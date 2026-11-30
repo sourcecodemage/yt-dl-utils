@@ -2,25 +2,27 @@ package usecase
 
 import (
 	"fmt"
+	"golang.org/x/text/unicode/norm"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
+	"unicode"
 )
 
 // Regular expressions regexp
 // Pattern is for an uncompiled naming pattern
 // RE indicates a compiled regular expression.
 var channelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.info\.json$`)
+var channelNfoFileRegex = regexp.MustCompile(`^tvshow\.nfo$`)
+var channelThumbnailFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.jpg$`)
+var channelPosterFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.jpg$`)
 var videoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.info\.json$`)
 var videoFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.mkv$`)
 var videoNfoFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.nfo$`)
 var videoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.jpg$`)
-
-// TODO replace hard coded regular expressions with these variables
 
 // copyFile copies file from the source path to the destination path and returns error.
 func copyFile(src_file_path, dst_file_path string) error {
@@ -50,18 +52,237 @@ func copyFile(src_file_path, dst_file_path string) error {
 	return nil
 }
 
-// safeString replaces characters in a string that are not allowed in file names with safe alternatives.
-func safeString(input string) string {
-	replacer := strings.NewReplacer(
-		"/", "⧸",
-		"?", "",
-		":", "-",
-		"*", "",
-	)
+var timestampPattern = regexp.MustCompile(`[0-9]+(?::[0-9]+)+`)
 
-	return replacer.Replace(input)
+func sanitizeFilename(s string, restricted bool, isID *bool) string {
+	if s == "" {
+		return ""
+	}
 
+	// A nil isID represents Python's NO_DEFAULT sentinel.
+	if restricted && (isID == nil || !*isID) {
+		s = norm.NFKC.String(s)
+	}
+
+	s = timestampPattern.ReplaceAllStringFunc(s, func(match string) string {
+		return strings.ReplaceAll(match, ":", "_")
+	})
+
+	var result strings.Builder
+	for _, r := range s {
+		switch {
+		case restricted:
+			if replacement, ok := accentReplacement(r); ok {
+				result.WriteString(replacement)
+				continue
+			}
+		case r == '\n':
+			result.WriteRune('\x00')
+			result.WriteRune(' ')
+			continue
+		}
+
+		if isID == nil && !restricted && strings.ContainsRune(`"*:<>?|/\`, r) {
+			switch r {
+			case '/':
+				result.WriteRune('\u29F8')
+			case '\\':
+				result.WriteRune('\u29F9')
+			default:
+				result.WriteRune(r + 0xFEE0)
+			}
+			continue
+		}
+
+		switch {
+		case r == '?' || r < 32 || r == 127:
+			continue
+		case r == '"':
+			if !restricted {
+				result.WriteRune('\'')
+			}
+		case r == ':':
+			result.WriteRune('\x00')
+			if restricted {
+				result.WriteRune('_')
+			} else {
+				result.WriteRune(' ')
+			}
+			result.WriteRune('\x00')
+			result.WriteRune('-')
+		case strings.ContainsRune(`\/|*<>`, r):
+			result.WriteRune('\x00')
+			result.WriteRune('_')
+		case restricted && strings.ContainsRune("!&'()[]{}$;`^,#", r):
+			result.WriteRune('\x00')
+			result.WriteRune('_')
+		case restricted && unicode.IsSpace(r):
+			result.WriteRune('\x00')
+			result.WriteRune('_')
+		case restricted && r > 127:
+			if !unicode.Is(unicode.Mn, r) &&
+				!unicode.Is(unicode.Mc, r) &&
+				!unicode.Is(unicode.Me, r) {
+				result.WriteRune('\x00')
+				result.WriteRune('_')
+			}
+		default:
+			result.WriteRune(r)
+		}
+	}
+
+	runes := collapseRepeatedMarkers([]rune(result.String()))
+	if isID == nil {
+		runes = trimMarkerEdges(runes)
+	}
+
+	output := strings.ReplaceAll(string(runes), "\x00", "")
+	if output == "" {
+		output = "_"
+	}
+
+	if isID != nil && !*isID {
+		for strings.Contains(output, "__") {
+			output = strings.ReplaceAll(output, "__", "_")
+		}
+		output = strings.Trim(output, "_")
+
+		if restricted && strings.HasPrefix(output, "-_") {
+			output = output[2:]
+		}
+		if strings.HasPrefix(output, "-") {
+			output = "_" + output[1:]
+		}
+		output = strings.TrimLeft(output, ".")
+		if output == "" {
+			output = "_"
+		}
+	}
+
+	return output
 }
+
+func accentReplacement(r rune) (string, bool) {
+	switch r {
+	case 'Â', 'Ã', 'Ä', 'À', 'Á', 'Å':
+		return "A", true
+	case 'Æ':
+		return "AE", true
+	case 'Ç':
+		return "C", true
+	case 'È', 'É', 'Ê', 'Ë':
+		return "E", true
+	case 'Ì', 'Í', 'Î', 'Ï':
+		return "I", true
+	case 'Ð':
+		return "D", true
+	case 'Ñ':
+		return "N", true
+	case 'Ò', 'Ó', 'Ô', 'Õ', 'Ö', 'Ő', 'Ø':
+		return "O", true
+	case 'Œ':
+		return "OE", true
+	case 'Ù', 'Ú', 'Û', 'Ü', 'Ű':
+		return "U", true
+	case 'Ý':
+		return "Y", true
+	case 'Þ':
+		return "TH", true
+	case 'ß':
+		return "ss", true
+	case 'à', 'á', 'â', 'ã', 'ä', 'å':
+		return "a", true
+	case 'æ':
+		return "ae", true
+	case 'ç':
+		return "c", true
+	case 'è', 'é', 'ê', 'ë':
+		return "e", true
+	case 'ì', 'í', 'î', 'ï':
+		return "i", true
+	case 'ð':
+		return "o", true
+	case 'ñ':
+		return "n", true
+	case 'ò', 'ó', 'ô', 'õ', 'ö', 'ő', 'ø':
+		return "o", true
+	case 'œ':
+		return "oe", true
+	case 'ù', 'ú', 'û', 'ü', 'ű':
+		return "u", true
+	case 'ý', 'ÿ':
+		return "y", true
+	case 'þ':
+		return "th", true
+	default:
+		return "", false
+	}
+}
+
+func collapseRepeatedMarkers(runes []rune) []rune {
+	out := make([]rune, 0, len(runes))
+	for i := 0; i < len(runes); {
+		if runes[i] == '\x00' && i+1 < len(runes) {
+			marker := runes[i+1]
+			out = append(out, '\x00', marker)
+			i += 2
+			for i+1 < len(runes) && runes[i] == '\x00' && runes[i+1] == marker {
+				i += 2
+			}
+			continue
+		}
+		out = append(out, runes[i])
+		i++
+	}
+	return out
+}
+
+func trimMarkerEdges(runes []rune) []rune {
+	start := 0
+	if len(runes) >= 2 && runes[0] == '\x00' {
+		start = 2
+		for start < len(runes) {
+			if runes[start] == '\x00' && start+1 < len(runes) {
+				start += 2
+			} else if isMarkerPadding(runes[start]) {
+				start++
+			} else {
+				break
+			}
+		}
+	}
+
+	end := len(runes)
+	if end-start >= 2 && runes[end-2] == '\x00' {
+		end -= 2
+		for end > start {
+			if end-start >= 2 && runes[end-2] == '\x00' {
+				end -= 2
+			} else if isMarkerPadding(runes[end-1]) {
+				end--
+			} else {
+				break
+			}
+		}
+	}
+
+	return runes[start:end]
+}
+
+func isMarkerPadding(r rune) bool {
+	return r == ' ' || r == '_' || r == '-'
+}
+
+// original safeString function is commented out below for reference
+// func safeString(input string) string {
+// 	replacer := strings.NewReplacer(
+// 		"/", "⧸",
+// 		"?", "",
+// 		":", "-",
+// 		"*", "",
+// 	)
+// 	return replacer.Replace(input)
+// }
 
 // findFiles performs resursive search from root_dir_path down for files matching regular expression.
 // Hidden directories and files are skipped
@@ -94,28 +315,4 @@ func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 	}
 
 	return matches, nil
-}
-
-func findVideoFile(root_path, basename string) (string, error) {
-	var match string
-	video_extensions := []string{".mkv", ".mp4", ".webm"}
-	err := filepath.WalkDir(root_path, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err // Stop walking if a directory cannot be read
-		}
-
-		// Check if it's a file and matches any of the video file extensions
-		if !d.IsDir() && slices.Contains(video_extensions, filepath.Ext(strings.ToLower(path))) && strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) == basename {
-			match = path
-			return fs.SkipDir
-		} else {
-			fmt.Printf("%s is not a video file or name does not container '%s'.\n", path, basename)
-		}
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return match, nil
-
 }
