@@ -76,11 +76,10 @@ func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error 
 	}
 	episode_string := fmt.Sprintf("%02d%02d%05d", int(month), int(day), episode_id) // Use the MMDDHHMMSS as the episode string
 	aired_string := uploadTime.Format("2006-01-02")                                 // Format the aired date as YYYY-MM-DD
-	safe_video_title := safeString(video_infojson.Title)
 
 	xmlData := episodeXML{
 		Id:      video_infojson.Id, // You can set this to a unique ID if needed
-		Title:   safe_video_title,
+		Title:   video_infojson.Title,
 		Season:  season_string,
 		Episode: episode_string,
 		Plot:    video_infojson.Description,
