@@ -15,14 +15,21 @@ import (
 // Regular expressions regexp
 // Pattern is for an uncompiled naming pattern
 // RE indicates a compiled regular expression.
-var channelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.info\.json$`)
+var channelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.info\.json$`)
 var channelNfoFileRegex = regexp.MustCompile(`^tvshow\.nfo$`)
-var channelThumbnailFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.jpg$`)
-var channelPosterFileRegex = regexp.MustCompile(`^.+\s\[UC\w{22}\]\.jpg$`)
-var videoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.info\.json$`)
-var videoFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.mkv$`)
-var videoNfoFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.nfo$`)
-var videoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[\w{11}\]\.jpg$`)
+var channelThumbnailFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
+var channelPosterFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
+
+var videoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.info\.json$`)
+var videoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.mkv$`)
+var videoNfoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.nfo$`)
+var videoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.jpg$`)
+
+// More constants
+var videoInfoJsonFileExtension = ".info.json"
+var videoFileExtension = ".mkv"
+var videoNfoFileExtension = ".nfo"
+var videoThumbnailFileExtension = ".jpg"
 
 // copyFile copies file from the source path to the destination path and returns error.
 func copyFile(src_file_path, dst_file_path string) error {
@@ -292,20 +299,27 @@ func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 
 	err := filepath.WalkDir(root_dir_path, func(path string, d fs.DirEntry, err error) error {
 		// Check for hidden files and directories (starting with a dot)
+		// Check if it's a file and matches the target regular expression pattern. Excludes apple nfo metadata files starting with "._" and other hidden files.
 		if strings.HasPrefix(d.Name(), ".") {
 			if d.IsDir() {
+				fmt.Printf("Skipping hidden directory %s.\n", d.Name())
 				return filepath.SkipDir // Skip the entire directory
 			}
+
+			fmt.Printf("Skipping hidden file at path %s.\n", d.Name())
 			return nil // Skip the hidden file
 		}
 
-		// Check if it's a file and matches the target regular expression pattern. Excludes apple nfo metadata files starting with "._" and other hidden files.
 		if !d.IsDir() {
 			if regex.MatchString(path) {
 				matches = append(matches, path)
+			} else {
+				fmt.Printf("Not adding non-matching files to the findfiles list. File at path %s does not match the regex. Skipping.\n", path)
 			}
-		}
+		} else {
+			fmt.Printf("Not adding directory %s to the findfiles list. Skipping.\n", d.Name())
 
+		}
 		return nil
 	})
 

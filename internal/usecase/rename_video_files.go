@@ -65,22 +65,23 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 		)
 
 		// calculate matching video file basename
-		ext := filepath.Ext(infoJsonFile)
-		videoFilePath := strings.TrimSuffix(infoJsonFile, ext) + ".mkv"
+		// ext := filepath.Ext(infoJsonFile)
+
+		videoFilePath := strings.TrimSuffix(infoJsonFile, videoInfoJsonFileExtension) + videoFileExtension
 		// check if video file exists
 		if slices.Contains(videoFiles, videoFilePath) {
 			videoFileExists = true
 		}
 
 		// calculate matching video nfo file basename
-		videoNfoFilePath := strings.TrimSuffix(infoJsonFile, ext) + ".nfo"
+		videoNfoFilePath := strings.TrimSuffix(infoJsonFile, videoInfoJsonFileExtension) + videoNfoFileExtension
 		// check if video file exists
 		if slices.Contains(videoNfoFiles, videoNfoFilePath) {
 			videoNfoFileExists = true
 		}
 
 		// calculate matching video thumbnail file basename
-		videoThumbnailFilePath := strings.TrimSuffix(infoJsonFile, ext) + ".jpg"
+		videoThumbnailFilePath := strings.TrimSuffix(infoJsonFile, videoInfoJsonFileExtension) + videoThumbnailFileExtension
 		// check if video file exists
 		if slices.Contains(videoThumbnailFiles, videoThumbnailFilePath) {
 			videoThumbnailFileExists = true
@@ -140,7 +141,7 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 				return fmt.Errorf("Error renaming infojson file '%s' to '%s': %v\n", infoJsonFile, newInfoJsonFilePath, err)
 			}
 			fmt.Printf("%s renamed to %s\n", infoJsonFile, newInfoJsonFilePath)
-			err = os.Chtimes(newInfoJsonFilePath, time.Time{}, uploadTime)
+			err = os.Chtimes(newInfoJsonFilePath, uploadTime, uploadTime)
 			if err != nil {
 				return fmt.Errorf("Error changing infojson mtime file %s.: %v\n", newInfoJsonFilePath, err)
 			}

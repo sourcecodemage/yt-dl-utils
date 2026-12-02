@@ -7,13 +7,19 @@ import (
 
 // CreateUserCmd defines the flags and positional arguments for `my-cli create-user`.
 type RenameVideoFilesCmd struct {
-	SrcDir string `arg:"" help:"Path to the root directory"`
-	DstDir string `arg:"" help:"Path to the destination directory for renamed files."`
+	SrcDir string `name:"src-dir" help:"Path to the root directory. Defaults to home_dir from the configuration."`
+	DstDir string `arg:"" help:"Path to the destination directory for renamed files." optional:"" default:""`
 	Force  bool   `help:"Force overwrite of existing NFO files"`
 }
 
 // Run is automatically invoked by Kong when the rename-files command is selected.
 func (r *RenameVideoFilesCmd) Run(globals *Globals) error {
+	if r.SrcDir == "" {
+		r.SrcDir = globals.HomeDir
+	}
+	if r.SrcDir == "" {
+		return fmt.Errorf("Rename files: --src-dir not provided and home_dir is not set")
+	}
 	if globals.Verbose {
 		fmt.Printf("Renaming video files in library %s with destination set to %s. Force overwrite is set to %v\n", r.SrcDir, r.DstDir, r.Force)
 	}
