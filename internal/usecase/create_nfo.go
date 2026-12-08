@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 )
 
 type videoInfoJson struct {
@@ -59,23 +58,10 @@ type episodeXML struct {
 func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error {
 	fmt.Printf("Creating Episode NFO file: %s\n", nfo_file)
 
-	// prepare to create new files with the name path and filename
-	loc, _ := time.LoadLocation("America/Denver")
-	uploadTime, err := time.ParseInLocation("20060102", video_infojson.Upload_date, loc)
+	uploadTime, season_string, episode_string, aired_string, err := createEpisodeTimes(video_infojson.Upload_date)
 	if err != nil {
-		return fmt.Errorf("Error parsing date: %v", err)
+		return err
 	}
-	year, month, day := uploadTime.Date()
-	// hour, minute, second := time.Unix(video_infojson.Timestamp, 0).In(loc).Clock()
-	season_string := fmt.Sprintf("%d", int(year)) // Use the year as the season string
-	// generate a unique episode id from the video id. This id is for ordering videos that were uploaded on the same date. Since upload has a date but not a time, we have to make up an determinstic values.
-	// in Plex, the episode field is limited to 9 chars. So episode is MMDD + 5 digit episode id.
-	episode_id, err := createEpisodeId(video_infojson.Id)
-	if err != nil {
-		return fmt.Errorf("Error generating episode id: %v", err)
-	}
-	episode_string := fmt.Sprintf("%02d%02d%05d", int(month), int(day), episode_id) // Use the MMDDHHMMSS as the episode string
-	aired_string := uploadTime.Format("2006-01-02")                                 // Format the aired date as YYYY-MM-DD
 
 	xmlData := episodeXML{
 		Id:      video_infojson.Id, // You can set this to a unique ID if needed
@@ -99,7 +85,10 @@ func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error 
 	if err != nil {
 		return err
 	}
-
+	err = os.Chtimes(nfo_file, uploadTime, uploadTime)
+	if err != nil {
+		return fmt.Errorf("Error changing NFO mtime file %s.: %v\n", nfo_file, err)
+	}
 	fmt.Printf("Created Episode NFO file: %s succcessfully.\n", nfo_file)
 	return nil
 }

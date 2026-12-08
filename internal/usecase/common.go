@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -24,12 +25,22 @@ var videoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.inf
 var videoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.mkv$`)
 var videoNfoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.nfo$`)
 var videoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.jpg$`)
+var videoIdRegex = regexp.MustCompile(`\[(?P<id>[A-Za-z0-9_-]{11})\]`)
 
 // More constants
 var videoInfoJsonFileExtension = ".info.json"
 var videoFileExtension = ".mkv"
 var videoNfoFileExtension = ".nfo"
 var videoThumbnailFileExtension = ".jpg"
+
+func extractVideoID(file string) string {
+	matches := videoIdRegex.FindStringSubmatch(file)
+	if len(matches) == 0 {
+		return ""
+	} else {
+		return matches[videoIdRegex.SubexpIndex("id")]
+	}
+}
 
 // copyFile copies file from the source path to the destination path and returns error.
 func copyFile(src_file_path, dst_file_path string) error {
@@ -313,12 +324,12 @@ func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 		if !d.IsDir() {
 			if regex.MatchString(path) {
 				matches = append(matches, path)
+				fmt.Printf("Added matching file %s to the findfiles list.\n", path)
 			} else {
 				fmt.Printf("Not adding non-matching files to the findfiles list. File at path %s does not match the regex. Skipping.\n", path)
 			}
 		} else {
 			fmt.Printf("Not adding directory %s to the findfiles list. Skipping.\n", d.Name())
-
 		}
 		return nil
 	})
@@ -329,4 +340,22 @@ func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 	}
 
 	return matches, nil
+}
+
+func createEpisodeTimes(upload_date string) (time.Time, string, string, string, error) {
+	loc, _ := time.LoadLocation("America/Denver")
+	uploadTime, err := time.ParseInLocation("20060102", upload_date, loc)
+	if err != nil {
+		return time.Time{}, "", "", "", fmt.Errorf("Error parsing date: %v", err)
+	}
+	year, month, day := uploadTime.Date()
+	season_string := fmt.Sprintf("%d", int(year)) // Use the year as the season string
+	episode_id, err := createEpisodeId(upload_date)
+	if err != nil {
+		return time.Time{}, "", "", "", fmt.Errorf("Error generating episode id: %v", err)
+	}
+	episode_string := fmt.Sprintf("%02d%02d%05d", int(month), int(day), episode_id) // Use the MMDDHHMMSS as the episode string
+	aired_string := uploadTime.Format("2006-01-02")                                 // Format the aired date as YYYY-MM-DD
+
+	return uploadTime, season_string, episode_string, aired_string, nil
 }

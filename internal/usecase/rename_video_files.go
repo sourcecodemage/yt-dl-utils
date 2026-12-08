@@ -19,6 +19,37 @@ import (
 // Moves files to dst_dir if dst_dir is set and different than src_dir
 // Changes file modified datetime to match upload date
 // At least a video info.json file and video file are required for the rename to occur.
+
+func renameVideoFile(src, dst string, uploadTime time.Time, force bool) error {
+	_, err := os.Stat(dst)
+	if err == nil && !force {
+		fmt.Printf("File %s already exists and force is not set. Skipping...\n", dst)
+		return nil
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	} else {
+		fmt.Printf("Renaming file %s to %s\n", src, dst)
+		// set destination directory
+		dstDir := filepath.Dir(dst)
+
+		// 2. Create the directory and any missing parents (no-op if it already exists)
+		if err := os.MkdirAll(dstDir, 0755); err != nil {
+			return fmt.Errorf("failed to create destination directory: %w", err)
+		}
+
+		err = os.Rename(src, dst)
+		if err != nil {
+			return fmt.Errorf("Error renaming file '%s' to '%s': %v\n", src, dst, err)
+		}
+		fmt.Printf("%s renamed to %s\n", src, dst)
+		err = os.Chtimes(dst, uploadTime, uploadTime)
+		if err != nil {
+			return fmt.Errorf("Error changing mtime on file %s.: %v\n", dst, err)
+		}
+	}
+	return nil
+}
+
 func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 	if dst_dir == "" {
 		dst_dir = src_dir
@@ -112,10 +143,9 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 		}
 
 		// calculate the uploadTime for changing the file modified time and to create new files
-		loc, _ := time.LoadLocation("America/Denver")
-		uploadTime, err := time.ParseInLocation("20060102", videoInfoJson.Upload_date, loc)
+		uploadTime, season_string, episode_string, _, err := createEpisodeTimes(videoInfoJson.Upload_date)
 		if err != nil {
-			return fmt.Errorf("Error parsing date: %v", err)
+			return err
 		}
 
 		// Calculate new base name and path since that will be the same for all files except for the extension.  'library_dir/channel [channel id]/title [video id]'
@@ -124,95 +154,44 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 		sanitizedVideoTitle := sanitizeFilename(videoInfoJson.Title, false, nil)
 		sanitizedVideoId := sanitizeFilename(videoInfoJson.Id, false, new(true))
 
-		var dsCommonPath = filepath.Join(dst_dir, fmt.Sprintf("%s [%s]", sanitizedChannelName, sanitizedChannelId), fmt.Sprintf("%s [%s]", sanitizedVideoTitle, sanitizedVideoId))
+		// "%(channel)s [%(channel_id)s]/Season %(upload_date>%Y)s/%(channel)s - S%(upload_date>%Y)sE%(upload_date>%m%d)s%(timestamp>%H%M%S)s - %(title)s [%(id)s].%(ext)s"
+		channelDirectoryName := fmt.Sprintf("%s [%s]", sanitizedChannelName, sanitizedChannelId)
+		seasonDirectoryName := fmt.Sprintf("Season %s", season_string)
+		videoFilenameStem := fmt.Sprintf("%s - S%sE%s - %s [%s]", sanitizedChannelName, season_string, episode_string, sanitizedVideoTitle, sanitizedVideoId)
+
+		var dsCommonPath = filepath.Join(dst_dir, channelDirectoryName, seasonDirectoryName, videoFilenameStem)
 
 		// rename the info.json file
 		newInfoJsonFilePath := dsCommonPath + ".info.json"
-		_, err = os.Stat(newInfoJsonFilePath)
-		if err == nil && !force {
-			fmt.Printf("Info.json file %s already exists and force is not set. Skipping...\n", newInfoJsonFilePath)
-			continue
-
-		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		err = renameVideoFile(infoJsonFile, newInfoJsonFilePath, uploadTime, force)
+		if err != nil {
 			return err
-		} else {
-			err = os.Rename(infoJsonFile, newInfoJsonFilePath)
-			if err != nil {
-				return fmt.Errorf("Error renaming infojson file '%s' to '%s': %v\n", infoJsonFile, newInfoJsonFilePath, err)
-			}
-			fmt.Printf("%s renamed to %s\n", infoJsonFile, newInfoJsonFilePath)
-			err = os.Chtimes(newInfoJsonFilePath, uploadTime, uploadTime)
-			if err != nil {
-				return fmt.Errorf("Error changing infojson mtime file %s.: %v\n", newInfoJsonFilePath, err)
-			}
 		}
 
 		// rename the video file
 		newVideoFilePath := dsCommonPath + ".mkv"
-		_, err = os.Stat(newVideoFilePath)
-		if err == nil && !force {
-			fmt.Printf("Video file %s already exists and force is not set. Skipping...\n", newVideoFilePath)
-			continue
-
-		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		err = renameVideoFile(videoFilePath, newVideoFilePath, uploadTime, force)
+		if err != nil {
 			return err
-		} else {
-			err = os.Rename(videoFilePath, newVideoFilePath)
-			if err != nil {
-				return fmt.Errorf("Error renaming video file '%s' to '%s': %v\n", videoFilePath, newVideoFilePath, err)
-			}
-			fmt.Printf("%s renamed to %s\n", videoFilePath, newVideoFilePath)
-			err = os.Chtimes(newVideoFilePath, time.Time{}, uploadTime)
-			if err != nil {
-				return fmt.Errorf("Error changing infojson mtime file %s.: %v\n", newVideoFilePath, err)
-			}
 		}
 
 		// rename the video thumbnail file
 		if videoThumbnailFileExists {
 			newThumbnailFilePath := dsCommonPath + ".jpg"
-			_, err = os.Stat(newThumbnailFilePath)
-			if err == nil && !force {
-				fmt.Printf("Video thumbnail file %s already exists and force is not set. Skipping...\n", newThumbnailFilePath)
-				continue
-
-			} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			err = renameVideoFile(videoThumbnailFilePath, newThumbnailFilePath, uploadTime, force)
+			if err != nil {
 				return err
-			} else {
-				err = os.Rename(videoThumbnailFilePath, newThumbnailFilePath)
-				if err != nil {
-					return fmt.Errorf("Error renaming video thumbnail file '%s' to '%s': %v\n", videoThumbnailFilePath, newThumbnailFilePath, err)
-				}
-				fmt.Printf("%s renamed to %s\n", videoThumbnailFilePath, newThumbnailFilePath)
-				err = os.Chtimes(newThumbnailFilePath, time.Time{}, uploadTime)
-				if err != nil {
-					return fmt.Errorf("Error changing video thumbnail mtime file %s.: %v\n", newThumbnailFilePath, err)
-				}
 			}
-
 		}
 
 		// rename the video nfo file
 		if videoNfoFileExists {
 			newVideoNfoFilePath := dsCommonPath + ".nfo"
-			_, err = os.Stat(newVideoNfoFilePath)
-			if err == nil && !force {
-				fmt.Printf("Video nfo file %s already exists and force is not set. Skipping...\n", newVideoNfoFilePath)
-				continue
-
-			} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			err = renameVideoFile(videoNfoFilePath, newVideoNfoFilePath, uploadTime, force)
+			if err != nil {
 				return err
-			} else {
-				err = os.Rename(videoNfoFilePath, newVideoNfoFilePath)
-				if err != nil {
-					return fmt.Errorf("Error renaming video nfo file '%s' to '%s': %v\n", videoNfoFilePath, newVideoNfoFilePath, err)
-				}
-				fmt.Printf("%s renamed to %s\n", videoNfoFilePath, newVideoNfoFilePath)
-				err = os.Chtimes(newVideoNfoFilePath, time.Time{}, uploadTime)
-				if err != nil {
-					return fmt.Errorf("Error changing infojson mtime file %s.: %v\n", newVideoNfoFilePath, err)
-				}
 			}
+
 		}
 
 	}

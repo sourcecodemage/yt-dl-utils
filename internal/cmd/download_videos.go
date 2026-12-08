@@ -13,12 +13,13 @@ type DownloadVideosCmd struct {
 // Run is automatically invoked by Kong when the create-nfo command is selected.
 func (d *DownloadVideosCmd) Run(globals *Globals) error {
 	if globals.Verbose {
-		fmt.Printf("DownloadVideoFiles NFO files at %s.\n", d.DstDir)
+		fmt.Printf("Running DownloadVideoFiles files to library at %s.\n", d.DstDir)
 	}
 
 	fmt.Println("DownloadVideoFiles command selected.")
 	creator := &usecase.DownloadVideosCreator{}
-	if err := creator.Execute(d.DstDir); err != nil {
+	// TODO Pass the database connection to the Execute method
+	if err := creator.Execute(globals.BatchFile, d.DstDir); err != nil {
 		return fmt.Errorf("Download Video files: %w", err)
 	}
 	fmt.Println("DownloadVideoFiles command completed successfully.")
