@@ -94,19 +94,13 @@ func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error 
 }
 
 // createEpisodeNfoFiles uses info.json file to generate episode information and create an episode nfo file. Returns error if there is an issue.
-func createEpisodeNfoFiles(root_dir string, force bool) error {
+func createEpisodeNfoFiles(root_dir string) error {
 	// find video info json files
 	infojson_files, err := findFiles(root_dir, videoInfoJsonFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding info.json files. Error: %v", err)
 	}
 	err = nil
-
-	// Get list of existing video nfo files to avoid overwriting unless necessary
-	nfo_files, err := findFiles(root_dir, videoNfoFileRegex)
-	if err != nil {
-		return fmt.Errorf("Error finding nfo files. Error: %v", err)
-	}
 
 	// Find all video files
 	video_files, err := findFiles(root_dir, videoFileRegex)
@@ -118,9 +112,11 @@ func createEpisodeNfoFiles(root_dir string, force bool) error {
 		// make sure there is a matching video file.
 		infojson_basename := filepath.Base(infojson_file)
 		infojson_dir := filepath.Dir(infojson_file)
-		idx := strings.IndexByte(infojson_basename, '.')
-		infojson_rootname := infojson_basename[:idx]
-		infojson_videofile_path := filepath.Join(infojson_dir, infojson_rootname+".mkv")
+		// idx := strings.IndexByte(infojson_basename, '.')
+		// stem of the info.json file (filename without extension)
+
+		infojson_stem := strings.TrimSuffix(infojson_basename, ".info.json")
+		infojson_videofile_path := filepath.Join(infojson_dir, infojson_stem+".mkv")
 		if !slices.Contains(video_files, infojson_videofile_path) {
 			continue
 		}
@@ -140,10 +136,6 @@ func createEpisodeNfoFiles(root_dir string, force bool) error {
 			return err
 		}
 		nfo_file := strings.TrimSuffix(infojson_file, ".info.json") + ".nfo"
-		if slices.Contains(nfo_files, nfo_file) && force == false {
-			fmt.Printf("NFO file already exists: %s. Skipping creation.\n", nfo_file)
-			continue
-		}
 
 		// Create episode NFO file from video_infojson struct
 		err = createEpisodeNfoFile(&video_infojson, nfo_file)
@@ -205,27 +197,13 @@ func createShowNfoFile(channel_infojson *channelInfoJson, nfo_file string) error
 	return nil
 }
 
-func createShowNfoFiles(root_dir string, force bool) error {
+func createShowNfoFiles(root_dir string) error {
 	// find show info json files
 	infojson_files, err := findFiles(root_dir, channelInfoJsonFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding show info.json files. Error: %v", err)
 	}
 	err = nil
-
-	// Get list of existing tvshow nfo files to avoid overwriting unless necessary
-	nfo_files, err := findFiles(root_dir, channelNfoFileRegex)
-	if err != nil {
-		return fmt.Errorf("Error finding show nfo files. Error: %v", err)
-	}
-
-	if force == false {
-		infojson_files = slices.DeleteFunc(infojson_files, func(s string) bool {
-			dir := filepath.Dir(s)
-			newpath := filepath.Join(dir, "tvshow.nfo")
-			return slices.Contains(nfo_files, newpath)
-		})
-	}
 
 	for _, infojson_file := range infojson_files {
 		// read the show infojson file
@@ -266,7 +244,7 @@ func createShowThumbnailFile(file_path string) error {
 	return nil
 }
 
-func createShowThumbnailFiles(root_dir string, force bool) error {
+func createShowThumbnailFiles(root_dir string) error {
 	// Find channel thumbnail files which we'll copy to show.jpg
 	channel_thumbnail_files, err := findFiles(root_dir, channelThumbnailFileRegex)
 	if err != nil {
@@ -274,19 +252,6 @@ func createShowThumbnailFiles(root_dir string, force bool) error {
 	}
 	err = nil
 
-	// Get list of existing show thumbnail files to avoid overwriting unless necessary
-	show_thumbnail_files, err := findFiles(root_dir, channelPosterFileRegex)
-	if err != nil {
-		return fmt.Errorf("Error finding show thumbnail files files. Error: %v", err)
-	}
-	// remove channel thumbnail files from list if the show.jpg already exists
-	if force == false {
-		channel_thumbnail_files = slices.DeleteFunc(channel_thumbnail_files, func(s string) bool {
-			dir := filepath.Dir(s)
-			newpath := filepath.Join(dir, "show.jpg")
-			return slices.Contains(show_thumbnail_files, newpath)
-		})
-	}
 	for _, channel_thumbnail_file := range channel_thumbnail_files {
 		err = createShowThumbnailFile(channel_thumbnail_file)
 		if err != nil {
@@ -300,21 +265,21 @@ type NFOCreator struct {
 	// Inject interfaces here (e.g., database or API client)
 }
 
-func (u *NFOCreator) Execute(root_dir string, force bool) error {
+func (u *NFOCreator) Execute(root_dir string) error {
 
 	// Create episode NFO files
-	err := createEpisodeNfoFiles(root_dir, force)
+	err := createEpisodeNfoFiles(root_dir)
 	if err != nil {
 		return fmt.Errorf("Error creating Episode NFO files. Error: %v", err)
 	}
 	// Create episode NFO files
-	err = createShowNfoFiles(root_dir, force)
+	err = createShowNfoFiles(root_dir)
 	if err != nil {
 		return fmt.Errorf("Error creating Show NFO files. Error: %v", err)
 	}
 
 	// Create show thumbnail filesfiles
-	err = createShowThumbnailFiles(root_dir, force)
+	err = createShowThumbnailFiles(root_dir)
 	if err != nil {
 		return fmt.Errorf("Error creating Show thumbnail files. Error: %v", err)
 	}

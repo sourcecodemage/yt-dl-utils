@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -19,7 +19,6 @@ import (
 // Moves files to dst_dir if dst_dir is set and different than src_dir
 // Changes file modified datetime to match upload date
 // At least a video info.json file and video file are required for the rename to occur.
-
 func renameVideoFile(src, dst string, uploadTime time.Time, force bool) error {
 	_, err := os.Stat(dst)
 	if err == nil && !force {
@@ -89,41 +88,15 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 		return err
 	}
 
+	fileGroups := map[string][]string{
+		".mkv": videoFiles,
+		".nfo": videoNfoFiles,
+		".jpg": videoThumbnailFiles,
+	}
+
 	// Loop over infojson files and Rename video and infojson files. Optionally move the files to the dst_dir
 	for _, infoJsonFile := range infoJsonFiles {
-		var (
-			videoFileExists, videoThumbnailFileExists, videoNfoFileExists bool
-		)
-
-		// calculate matching video file basename
-		// ext := filepath.Ext(infoJsonFile)
-
-		videoFilePath := strings.TrimSuffix(infoJsonFile, videoInfoJsonFileExtension) + videoFileExtension
-		// check if video file exists
-		if slices.Contains(videoFiles, videoFilePath) {
-			videoFileExists = true
-		}
-
-		// calculate matching video nfo file basename
-		videoNfoFilePath := strings.TrimSuffix(infoJsonFile, videoInfoJsonFileExtension) + videoNfoFileExtension
-		// check if video file exists
-		if slices.Contains(videoNfoFiles, videoNfoFilePath) {
-			videoNfoFileExists = true
-		}
-
-		// calculate matching video thumbnail file basename
-		videoThumbnailFilePath := strings.TrimSuffix(infoJsonFile, videoInfoJsonFileExtension) + videoThumbnailFileExtension
-		// check if video file exists
-		if slices.Contains(videoThumbnailFiles, videoThumbnailFilePath) {
-			videoThumbnailFileExists = true
-		}
-
-		// skip if video file doesn't exist
-		if !videoFileExists {
-			fmt.Printf("Video file for info.json %s not found. Skipping...\n", infoJsonFile)
-			continue
-		}
-
+		videoId := extractVideoID(infoJsonFile)
 		// read the infojson file
 		data, err := os.ReadFile(infoJsonFile)
 		if err != nil {
@@ -163,37 +136,29 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 
 		// rename the info.json file
 		newInfoJsonFilePath := dsCommonPath + ".info.json"
-		err = renameVideoFile(infoJsonFile, newInfoJsonFilePath, uploadTime, force)
-		if err != nil {
-			return err
-		}
-
-		// rename the video file
-		newVideoFilePath := dsCommonPath + ".mkv"
-		err = renameVideoFile(videoFilePath, newVideoFilePath, uploadTime, force)
-		if err != nil {
-			return err
-		}
-
-		// rename the video thumbnail file
-		if videoThumbnailFileExists {
-			newThumbnailFilePath := dsCommonPath + ".jpg"
-			err = renameVideoFile(videoThumbnailFilePath, newThumbnailFilePath, uploadTime, force)
+		if infoJsonFile != newInfoJsonFilePath {
+			err = renameVideoFile(infoJsonFile, newInfoJsonFilePath, uploadTime, force)
 			if err != nil {
 				return err
 			}
 		}
 
-		// rename the video nfo file
-		if videoNfoFileExists {
-			newVideoNfoFilePath := dsCommonPath + ".nfo"
-			err = renameVideoFile(videoNfoFilePath, newVideoNfoFilePath, uploadTime, force)
-			if err != nil {
-				return err
+		for extension, fileGroup := range fileGroups {
+			re := regexp.MustCompile(fmt.Sprintf(`^.+\s\[%s\]%s$`, videoId, extension))
+			index := slices.IndexFunc(fileGroup, re.MatchString)
+			if index != -1 {
+				oldFilePath := fileGroup[index]
+				newFilePath := dsCommonPath + extension
+				if oldFilePath == newFilePath {
+					continue
+				}
+				err = renameVideoFile(oldFilePath, newFilePath, uploadTime, force)
+				if err != nil {
+					return err
+				}
 			}
 
 		}
-
 	}
 	return nil
 }

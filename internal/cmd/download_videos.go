@@ -2,24 +2,24 @@ package cmd
 
 import (
 	"fmt"
+	"github.com/sourcecodemage/yt-dl-utils/internal/library"
 	"github.com/sourcecodemage/yt-dl-utils/internal/usecase"
 )
 
 // CreateUserCmd defines the flags and positional arguments for `my-cli create-user`.
 type DownloadVideosCmd struct {
-	DstDir string `help:"Path to the destination directory for downloaded files." required:""`
+	// LibraryDir string `help:"Path to the youtube library directory for downloaded files." required:""`
 }
 
 // Run is automatically invoked by Kong when the create-nfo command is selected.
-func (d *DownloadVideosCmd) Run(globals *Globals) error {
+func (d *DownloadVideosCmd) Run(globals *Globals, lib *library.Library) error {
 	if globals.Verbose {
-		fmt.Printf("Running DownloadVideoFiles files to library at %s.\n", d.DstDir)
+		fmt.Printf("Running DownloadVideoFiles files to library at %s.\n", globals.LibraryDir)
 	}
 
 	fmt.Println("DownloadVideoFiles command selected.")
 	creator := &usecase.DownloadVideosCreator{}
-	// TODO Pass the database connection to the Execute method
-	if err := creator.Execute(globals.BatchFile, d.DstDir); err != nil {
+	if err := creator.Execute(lib, globals.LibraryDir); err != nil {
 		return fmt.Errorf("Download Video files: %w", err)
 	}
 	fmt.Println("DownloadVideoFiles command completed successfully.")

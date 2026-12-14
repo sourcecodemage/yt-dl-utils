@@ -15,7 +15,7 @@ type RenameVideoFilesCmd struct {
 // Run is automatically invoked by Kong when the rename-files command is selected.
 func (r *RenameVideoFilesCmd) Run(globals *Globals) error {
 	if r.SrcDir == "" {
-		r.SrcDir = globals.HomeDir
+		r.SrcDir = globals.LibraryDir
 	}
 	if r.SrcDir == "" {
 		return fmt.Errorf("Rename files: --src-dir not provided and home_dir is not set")
