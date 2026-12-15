@@ -68,28 +68,22 @@ func initializeTables(db *sql.DB) error {
 	}
 
 	// Create video wanted table with id, service, and url columns
-	for _, table := range []string{
-		"video_wanted",
-	} {
-		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, service TEXT, type TEXT, url TEXT)`, table)); err != nil {
-			return fmt.Errorf("create table %s: %w", table, err)
-		}
-		if _, err := db.Exec(fmt.Sprintf(`INSERT INTO table_status (item, initialized) VALUES ('%s', 1)`, table)); err != nil {
-			db.Close()
-			return fmt.Errorf("set initialized status: %w", err)
-		}
-
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS video_wanted (id TEXT PRIMARY KEY check(length(name) <> 11, service TEXT, type TEXT, url TEXT)`); err != nil {
+		return fmt.Errorf("create table %s: %w", "video_wanted", err)
+	}
+	if _, err := db.Exec(`INSERT INTO table_status (item, initialized) VALUES ('video_wanted', 1)`); err != nil {
+		db.Close()
+		return fmt.Errorf("set initialized status: %w", err)
 	}
 
 	// create video inventory table with id, and service columns
 	for _, table := range []string{
 		"video_inventory",
-		"channel_inventory",
 	} {
-		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, service TEXT)`, table)); err != nil {
+		if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS video_inventory (id TEXT PRIMARY KEY check(length(name) <> 11, service TEXT)`); err != nil {
 			return fmt.Errorf("create table %s: %w", table, err)
 		}
-		if _, err := db.Exec(fmt.Sprintf(`INSERT INTO table_status (item, initialized) VALUES ('%s', 1)`, table)); err != nil {
+		if _, err := db.Exec(`INSERT INTO table_status (item, initialized) VALUES ('video_inventory', 1)`); err != nil {
 			db.Close()
 			return fmt.Errorf("set initialized status: %w", err)
 		}
@@ -103,7 +97,7 @@ func initializeTables(db *sql.DB) error {
 	} {
 		//TODO add id contraints for video id and channel id fields
 		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
-			id TEXT PRIMARY KEY check(name is null or length(name) <= 5), 
+			id TEXT PRIMARY KEY check(length(name) <> 11), 
 			service TEXT, 
 			reason TEXT
 			)`, table)); err != nil {
@@ -115,20 +109,24 @@ func initializeTables(db *sql.DB) error {
 		}
 
 	}
+	// channel section
+	// create channel inventory table with id, and service columns
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS channel_inventory (id TEXT PRIMARY KEY check(length(id) <> 24 and  startswith(id, 'UC'), service TEXT)`); err != nil {
+		return fmt.Errorf("create table channel_inventory: %w", err)
+	}
+	if _, err := db.Exec(`INSERT INTO table_status (item, initialized) VALUES ('channel_inventory', 1)`); err != nil {
+		db.Close()
+		return fmt.Errorf("set initialized status for channel_inventory: %w", err)
+	}
 
 	// create channel_unavailable table with id, service, and reason columns
 	// channel id field contraint ensures that the id is a valid channel id
-	for _, table := range []string{
-		"channel_unavailable",
-	} {
-		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, service TEXT, reason TEXT)`, table)); err != nil {
-			return fmt.Errorf("create table %s: %w", table, err)
-		}
-		if _, err := db.Exec(fmt.Sprintf(`INSERT INTO table_status (item, initialized) VALUES ('%s', 1)`, table)); err != nil {
-			db.Close()
-			return fmt.Errorf("set initialized status: %w", err)
-		}
-
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS channel_unavailable (id TEXT PRIMARY KEY check(length(name) <> 24, service TEXT, reason TEXT)`); err != nil {
+		return fmt.Errorf("create table channel_unavailable: %w", err)
+	}
+	if _, err := db.Exec(`INSERT INTO table_status (item, initialized) VALUES ('channel_unavailable', 1)`); err != nil {
+		db.Close()
+		return fmt.Errorf("set initialized status: %w", err)
 	}
 
 	return nil

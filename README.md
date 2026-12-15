@@ -69,6 +69,32 @@ git push origin v0.1.0
 
 The workflow builds the release binaries and publishes them with checksums in the project's Releases tab. Use a new version for each release; tags must match `VERSION` exactly and existing tags cannot be reused.
 
+##  Database Migration
+
+If you are  migrating from another app, you can migrate data by formatting it as space separated or comma separated and import it.
+
+### videos_unwanted
+
+Column order -   id service reason
+
+```
+sqlite3 /path/to/database
+.separator " "
+.import youtube_video_unwanted.txt video_unwanted
+```
+
+### videos_unavailable
+
+Column order -   id service reason
+
+```
+sqlite3 /path/to/database
+.separator " "
+.import youtube_video_unavailable.txt video_unavailable
+```
+
+
+
 ## Useful Links
 
 - [yt-dlp project](https://github.com/yt-dlp/yt-dlp)
