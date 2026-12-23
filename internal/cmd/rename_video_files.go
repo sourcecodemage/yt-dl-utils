@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"log/slog"
+
 	"github.com/sourcecodemage/yt-dl-utils/internal/usecase"
 )
 
@@ -21,14 +23,14 @@ func (r *RenameVideoFilesCmd) Run(globals *Globals) error {
 		return fmt.Errorf("Rename files: --src-dir not provided and home_dir is not set")
 	}
 	if globals.Verbose {
-		fmt.Printf("Renaming video files in library %s with destination set to %s. Force overwrite is set to %v\n", r.SrcDir, r.DstDir, r.Force)
+		slog.Info(fmt.Sprintf("Renaming video files in library %s with destination set to %s. Force overwrite is set to %v\n", r.SrcDir, r.DstDir, r.Force))
 	}
 
-	fmt.Println("RenameVideoFiles command selected.")
+	slog.Info("RenameVideoFiles command selected.")
 	creator := &usecase.RenameVideoFilesCreator{}
 	if err := creator.Execute(r.SrcDir, r.DstDir, r.Force); err != nil {
 		return fmt.Errorf("Rename files: %w", err)
 	}
-	fmt.Println("rename video file command completed successfully.")
+	slog.Info("rename video file command completed successfully.")
 	return nil
 }

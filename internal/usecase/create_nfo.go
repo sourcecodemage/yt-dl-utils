@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"hash/fnv"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/sourcecodemage/yt-dl-utils/internal/common"
 )
 
 type videoInfoJson struct {
@@ -24,15 +25,6 @@ type videoInfoJson struct {
 	Epoch       int64    `json:"epoch"`
 	Tags        []string `json:"tags"`
 	Categories  []string `json:"categories"`
-}
-
-// createEpisodeId create hash of video id , truncates it to 5 digits, and returns it and an error.
-func createEpisodeId(id string) (int, error) {
-	h := fnv.New32a()
-	h.Write([]byte(id))
-	// Map the 32-bit hash into the range [10000, 99999]
-	return int(h.Sum32()%90000) + 10000, nil
-
 }
 
 // <title> 	Episode title
@@ -58,7 +50,7 @@ type episodeXML struct {
 func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error {
 	fmt.Printf("Creating Episode NFO file: %s\n", nfo_file)
 
-	uploadTime, season_string, episode_string, aired_string, err := createEpisodeTimes(video_infojson.Upload_date)
+	uploadTime, season_string, episode_string, aired_string, err := common.CreateEpisodeTimes(video_infojson.Upload_date, video_infojson.Id)
 	if err != nil {
 		return err
 	}
@@ -96,14 +88,14 @@ func createEpisodeNfoFile(video_infojson *videoInfoJson, nfo_file string) error 
 // createEpisodeNfoFiles uses info.json file to generate episode information and create an episode nfo file. Returns error if there is an issue.
 func createEpisodeNfoFiles(root_dir string) error {
 	// find video info json files
-	infojson_files, err := findFiles(root_dir, videoInfoJsonFileRegex)
+	infojson_files, err := common.FindFiles(root_dir, common.VideoInfoJsonFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding info.json files. Error: %v", err)
 	}
 	err = nil
 
 	// Find all video files
-	video_files, err := findFiles(root_dir, videoFileRegex)
+	video_files, err := common.FindFiles(root_dir, common.VideoFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding video files. Error: %v", err)
 	}
@@ -199,7 +191,7 @@ func createShowNfoFile(channel_infojson *channelInfoJson, nfo_file string) error
 
 func createShowNfoFiles(root_dir string) error {
 	// find show info json files
-	infojson_files, err := findFiles(root_dir, channelInfoJsonFileRegex)
+	infojson_files, err := common.FindFiles(root_dir, common.ChannelInfoJsonFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding show info.json files. Error: %v", err)
 	}
@@ -237,7 +229,7 @@ func createShowThumbnailFile(file_path string) error {
 	dir := filepath.Dir(file_path)
 	// determine the show thumbnail file path
 	show_thumbnail_file := filepath.Join(dir, "show.jpg")
-	err := copyFile(file_path, show_thumbnail_file)
+	err := common.CopyFile(file_path, show_thumbnail_file)
 	if err != nil {
 		return fmt.Errorf("Error copying channel thumbnail file from %s to %s: %v\n", file_path, show_thumbnail_file, err)
 	}
@@ -246,7 +238,7 @@ func createShowThumbnailFile(file_path string) error {
 
 func createShowThumbnailFiles(root_dir string) error {
 	// Find channel thumbnail files which we'll copy to show.jpg
-	channel_thumbnail_files, err := findFiles(root_dir, channelThumbnailFileRegex)
+	channel_thumbnail_files, err := common.FindFiles(root_dir, common.ChannelThumbnailFileRegex)
 	if err != nil {
 		return fmt.Errorf("Error finding channel thumbnail files. Error: %v", err)
 	}

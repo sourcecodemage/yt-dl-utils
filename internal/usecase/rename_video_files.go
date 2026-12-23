@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/sourcecodemage/yt-dl-utils/internal/common"
 )
 
 // renameVideoFiles recursively searches src_dir and renames (if found)
@@ -22,12 +25,13 @@ import (
 func renameVideoFile(src, dst string, uploadTime time.Time, force bool) error {
 	_, err := os.Stat(dst)
 	if err == nil && !force {
-		fmt.Printf("File %s already exists and force is not set. Skipping...\n", dst)
+		slog.Info(fmt.Sprintf("File %s already exists and force is not set. Skipping...\n", dst))
+
 		return nil
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	} else {
-		fmt.Printf("Renaming file %s to %s\n", src, dst)
+
 		// set destination directory
 		dstDir := filepath.Dir(dst)
 
@@ -40,7 +44,6 @@ func renameVideoFile(src, dst string, uploadTime time.Time, force bool) error {
 		if err != nil {
 			return fmt.Errorf("Error renaming file '%s' to '%s': %v\n", src, dst, err)
 		}
-		fmt.Printf("%s renamed to %s\n", src, dst)
 		err = os.Chtimes(dst, uploadTime, uploadTime)
 		if err != nil {
 			return fmt.Errorf("Error changing mtime on file %s.: %v\n", dst, err)
@@ -66,24 +69,24 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 	}
 
 	// find video info json files. infojson files and matching video files are required for renaming.
-	infoJsonFiles, err := findFiles(src_dir, videoInfoJsonFileRegex)
+	infoJsonFiles, err := common.FindFiles(src_dir, common.VideoInfoJsonFileRegex)
 	if err != nil {
 		return err
 	}
 	// find video files
-	videoFiles, err := findFiles(src_dir, videoFileRegex)
+	videoFiles, err := common.FindFiles(src_dir, common.VideoFileRegex)
 	if err != nil {
 		return err
 	}
 
 	// find video thumbnail files
-	videoThumbnailFiles, err := findFiles(src_dir, videoThumbnailFileRegex)
+	videoThumbnailFiles, err := common.FindFiles(src_dir, common.VideoThumbnailFileRegex)
 	if err != nil {
 		return err
 	}
 
 	// find video nfo files
-	videoNfoFiles, err := findFiles(src_dir, videoNfoFileRegex)
+	videoNfoFiles, err := common.FindFiles(src_dir, common.VideoNfoFileRegex)
 	if err != nil {
 		return err
 	}
@@ -96,15 +99,14 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 
 	// Loop over infojson files and Rename video and infojson files. Optionally move the files to the dst_dir
 	for _, infoJsonFile := range infoJsonFiles {
-		videoId := extractVideoID(infoJsonFile)
+		videoId := common.ExtractVideoID(infoJsonFile)
+		srcCommonPath := strings.Replace(infoJsonFile, ".info.json", "", 1)
 		// read the infojson file
 		data, err := os.ReadFile(infoJsonFile)
 		if err != nil {
-			fmt.Printf("Error reading info.json file %s: %v\n", infoJsonFile, err)
-			return err
+			return fmt.Errorf("Error reading info.json file %s: %v\n", infoJsonFile, err)
 		}
 		if len(data) == 0 {
-			fmt.Printf("Error: info.json file %s is empty\n", infoJsonFile)
 			return fmt.Errorf("info.json file %s is empty", infoJsonFile)
 		}
 
@@ -112,20 +114,20 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 		videoInfoJson := &videoInfoJson{}
 		err = json.Unmarshal(data, &videoInfoJson)
 		if err != nil {
-			return err
+			return fmt.Errorf("Error unmarshalling data from info.json file %s: %v", infoJsonFile, err)
 		}
 
 		// calculate the uploadTime for changing the file modified time and to create new files
-		uploadTime, season_string, episode_string, _, err := createEpisodeTimes(videoInfoJson.Upload_date)
+		uploadTime, season_string, episode_string, _, err := common.CreateEpisodeTimes(videoInfoJson.Upload_date, videoId)
 		if err != nil {
-			return err
+			return fmt.Errorf("Error creating episoe times. Error: %v", err)
 		}
 
 		// Calculate new base name and path since that will be the same for all files except for the extension.  'library_dir/channel [channel id]/title [video id]'
-		sanitizedChannelName := sanitizeFilename(videoInfoJson.Channel, false, nil)
-		sanitizedChannelId := sanitizeFilename(videoInfoJson.Channel_id, false, new(true))
-		sanitizedVideoTitle := sanitizeFilename(videoInfoJson.Title, false, nil)
-		sanitizedVideoId := sanitizeFilename(videoInfoJson.Id, false, new(true))
+		sanitizedChannelName := common.SanitizeFilename(videoInfoJson.Channel, false, nil)
+		sanitizedChannelId := common.SanitizeFilename(videoInfoJson.Channel_id, false, new(true))
+		sanitizedVideoTitle := common.SanitizeFilename(videoInfoJson.Title, false, nil)
+		sanitizedVideoId := common.SanitizeFilename(videoInfoJson.Id, false, new(true))
 
 		// "%(channel)s [%(channel_id)s]/Season %(upload_date>%Y)s/%(channel)s - S%(upload_date>%Y)sE%(upload_date>%m%d)s%(timestamp>%H%M%S)s - %(title)s [%(id)s].%(ext)s"
 		channelDirectoryName := fmt.Sprintf("%s [%s]", sanitizedChannelName, sanitizedChannelId)
@@ -134,31 +136,41 @@ func renameVideoFiles(src_dir, dst_dir string, force bool) error {
 
 		var dsCommonPath = filepath.Join(dst_dir, channelDirectoryName, seasonDirectoryName, videoFilenameStem)
 
-		// rename the info.json file
-		newInfoJsonFilePath := dsCommonPath + ".info.json"
-		if infoJsonFile != newInfoJsonFilePath {
-			err = renameVideoFile(infoJsonFile, newInfoJsonFilePath, uploadTime, force)
-			if err != nil {
-				return err
-			}
-		}
-
+		//rename the remaining files with the corresponding extensions
 		for extension, fileGroup := range fileGroups {
-			re := regexp.MustCompile(fmt.Sprintf(`^.+\s\[%s\]%s$`, videoId, extension))
-			index := slices.IndexFunc(fileGroup, re.MatchString)
-			if index != -1 {
-				oldFilePath := fileGroup[index]
+			if slices.Contains(fileGroup, srcCommonPath+extension) {
+				oldFilePath := srcCommonPath + extension
 				newFilePath := dsCommonPath + extension
-				if oldFilePath == newFilePath {
-					continue
-				}
+				slog.Info(fmt.Sprintf("Renaming file %s to %s", oldFilePath, newFilePath))
 				err = renameVideoFile(oldFilePath, newFilePath, uploadTime, force)
 				if err != nil {
-					return err
+					return fmt.Errorf("Error renaming file %s to %s: %v", oldFilePath, newFilePath, err)
 				}
+				slog.Info(fmt.Sprintf("Renamed file %s to %s", oldFilePath, newFilePath))
 			}
 
+			// re := regexp.MustCompile(fmt.Sprintf(`^.+\s\[%s\]%s$`, videoId, extension))
+			// index := slices.IndexFunc(fileGroup, re.MatchString)
+			// if index != -1 {
+			// 	oldFilePath := fileGroup[index]
+			// 	newFilePath := dsCommonPath + extension
+			// 	slog.Info(fmt.Sprintf("Renaming file %s to %s", oldFilePath, newFilePath))
+			// 	err = renameVideoFile(oldFilePath, newFilePath, uploadTime, force)
+			// 	if err != nil {
+			// 		return fmt.Errorf("Error renaming file %s to %s: %v", oldFilePath, newFilePath, err)
+			// 	}
+			// 	slog.Info(fmt.Sprintf("Renamed file %s to %s", oldFilePath, newFilePath))
+			// }
+
 		}
+		// rename the info.json file
+		newInfoJsonFilePath := dsCommonPath + ".info.json"
+		slog.Info(fmt.Sprintf("Renaming info.json file %s to %s", infoJsonFile, newInfoJsonFilePath))
+		err = renameVideoFile(infoJsonFile, newInfoJsonFilePath, uploadTime, force)
+		if err != nil {
+			return fmt.Errorf("error renaming info.json file %s to %s: %v", infoJsonFile, newInfoJsonFilePath, err)
+		}
+		slog.Info(fmt.Sprintf("Renamed info.json file %s to %s", infoJsonFile, newInfoJsonFilePath))
 	}
 	return nil
 }
@@ -172,6 +184,6 @@ func (r *RenameVideoFilesCreator) Execute(src_dir string, dst_dir string, force 
 	if err != nil {
 		return fmt.Errorf("Error renaming video files: %s", err)
 	}
-	fmt.Println("RenameVideoFiles command completed successfully.")
+	slog.Info("RenameVideoFiles command completed successfully.")
 	return nil
 }

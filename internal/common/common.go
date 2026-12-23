@@ -1,39 +1,48 @@
-package usecase
+package common
 
 import (
 	"fmt"
-	"golang.org/x/text/unicode/norm"
+	"hash/fnv"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Regular expressions regexp
 // Pattern is for an uncompiled naming pattern
 // RE indicates a compiled regular expression.
-var channelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.info\.json$`)
-var channelNfoFileRegex = regexp.MustCompile(`^tvshow\.nfo$`)
-var channelThumbnailFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
-var channelPosterFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
+var ChannelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.info\.json$`)
+var ChannelNfoFileRegex = regexp.MustCompile(`^tvshow\.nfo$`)
+var ChannelThumbnailFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
+var ChannelPosterFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
 
-var videoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.info\.json$`)
-var videoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.mkv$`)
-var videoNfoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.nfo$`)
-var videoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.jpg$`)
+var VideoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.info\.json$`)
+var VideoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.mkv$`)
+var VideoNfoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.nfo$`)
+var VideoThumbnailFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.jpg$`)
 var videoIdRegex = regexp.MustCompile(`\[(?P<id>[A-Za-z0-9_-]{11})\]`)
 
 // More constants
-var videoInfoJsonFileExtension = ".info.json"
-var videoFileExtension = ".mkv"
-var videoNfoFileExtension = ".nfo"
-var videoThumbnailFileExtension = ".jpg"
+var VideoInfoJsonFileExtension = ".info.json"
+var VideoFileExtension = ".mkv"
+var VideoNfoFileExtension = ".nfo"
+var VideoThumbnailFileExtension = ".jpg"
 
-func extractVideoID(file string) string {
+type VideoRecord struct {
+	Id      string
+	Service string
+	Reason  string
+}
+
+func ExtractVideoID(file string) string {
 	matches := videoIdRegex.FindStringSubmatch(file)
 	if len(matches) == 0 {
 		return ""
@@ -43,7 +52,7 @@ func extractVideoID(file string) string {
 }
 
 // copyFile copies file from the source path to the destination path and returns error.
-func copyFile(src_file_path, dst_file_path string) error {
+func CopyFile(src_file_path, dst_file_path string) error {
 	// Open the source file
 	sourceFile, err := os.Open(src_file_path)
 	if err != nil {
@@ -72,7 +81,7 @@ func copyFile(src_file_path, dst_file_path string) error {
 
 var timestampPattern = regexp.MustCompile(`[0-9]+(?::[0-9]+)+`)
 
-func sanitizeFilename(s string, restricted bool, isID *bool) string {
+func SanitizeFilename(s string, restricted bool, isID *bool) string {
 	if s == "" {
 		return ""
 	}
@@ -305,7 +314,7 @@ func isMarkerPadding(r rune) bool {
 // findFiles performs resursive search from root_dir_path down for files matching regular expression.
 // Hidden directories and files are skipped
 // Returns a string slice of complete file paths
-func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
+func FindFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 	var matches []string
 
 	err := filepath.WalkDir(root_dir_path, func(path string, d fs.DirEntry, err error) error {
@@ -313,36 +322,44 @@ func findFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 		// Check if it's a file and matches the target regular expression pattern. Excludes apple nfo metadata files starting with "._" and other hidden files.
 		if strings.HasPrefix(d.Name(), ".") {
 			if d.IsDir() {
-				fmt.Printf("Skipping hidden directory %s.\n", d.Name())
+				slog.Info(fmt.Sprintf("Skipping hidden directory %s.", d.Name()))
 				return filepath.SkipDir // Skip the entire directory
 			}
 
-			fmt.Printf("Skipping hidden file at path %s.\n", d.Name())
+			slog.Info(fmt.Sprintf("Skipping hidden file at path %s.", d.Name()))
 			return nil // Skip the hidden file
 		}
 
 		if !d.IsDir() {
 			if regex.MatchString(path) {
 				matches = append(matches, path)
-				fmt.Printf("Added matching file %s to the findfiles list.\n", path)
+				slog.Info(fmt.Sprintf("Added matching file %s to the findfiles list.", path))
 			} else {
-				fmt.Printf("Not adding non-matching files to the findfiles list. File at path %s does not match the regex. Skipping.\n", path)
+				slog.Info(fmt.Sprintf("Not adding non-matching files to the findfiles list. File at path %s does not match the regex. Skipping.", path))
 			}
 		} else {
-			fmt.Printf("Not adding directory %s to the findfiles list. Skipping.\n", d.Name())
+			slog.Info(fmt.Sprintf("Not adding directory %s to the findfiles list. Skipping...", d.Name()))
 		}
 		return nil
 	})
 
 	if err != nil {
-		fmt.Printf("Error walking the path: %v\n", err)
-		return nil, err
+		return nil, fmt.Errorf("Error walking the path: %w\n", err)
 	}
 
 	return matches, nil
 }
 
-func createEpisodeTimes(upload_date string) (time.Time, string, string, string, error) {
+// createEpisodeId create hash of video id , truncates it to 5 digits, and returns it and an error.
+func CreateEpisodeId(id string) (int, error) {
+	h := fnv.New32a()
+	h.Write([]byte(id))
+	// Map the 32-bit hash into the range [10000, 99999]
+	return int(h.Sum32()%90000) + 10000, nil
+
+}
+
+func CreateEpisodeTimes(upload_date, videoId string) (time.Time, string, string, string, error) {
 	loc, _ := time.LoadLocation("America/Denver")
 	uploadTime, err := time.ParseInLocation("20060102", upload_date, loc)
 	if err != nil {
@@ -350,7 +367,7 @@ func createEpisodeTimes(upload_date string) (time.Time, string, string, string, 
 	}
 	year, month, day := uploadTime.Date()
 	season_string := fmt.Sprintf("%d", int(year)) // Use the year as the season string
-	episode_id, err := createEpisodeId(upload_date)
+	episode_id, err := CreateEpisodeId(videoId)
 	if err != nil {
 		return time.Time{}, "", "", "", fmt.Errorf("Error generating episode id: %v", err)
 	}
