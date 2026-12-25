@@ -54,22 +54,26 @@ func (m *MultiHandler) WithGroup(name string) slog.Handler {
 func Init(consolLogLevel, fileLogLevel string, logFilePath string) (*os.File, error) {
 
 	// Configure console logging
-	var level slog.Level
-	if err := level.UnmarshalText([]byte(consolLogLevel)); err != nil {
+	var consoleLoglevel slog.Level
+	if err := consoleLoglevel.UnmarshalText([]byte(consolLogLevel)); err != nil {
 		return nil, err
 	}
+
 	// Console: human-readable text, INFO and above
 	consoleHandler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: level,
+		Level:     consoleLoglevel,
+		AddSource: true,
 	})
 
 	// Configure file logging
-	logFile, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	// open log file for writing, truncate if exists
+	logFile, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
 	if err != nil {
 		panic(err)
 	}
 	// Parse file log level
-	if err := level.UnmarshalText([]byte(fileLogLevel)); err != nil {
+	var fileLoglevel slog.Level
+	if err := fileLoglevel.UnmarshalText([]byte(fileLogLevel)); err != nil {
 		return logFile, err
 	}
 	// File: structured JSON, DEBUG and above
@@ -78,7 +82,7 @@ func Init(consolLogLevel, fileLogLevel string, logFilePath string) (*os.File, er
 	// 	AddSource: true,
 	// })
 	fileHandler := slog.NewTextHandler(logFile, &slog.HandlerOptions{
-		Level:     slog.LevelDebug,
+		Level:     fileLoglevel,
 		AddSource: true,
 	})
 

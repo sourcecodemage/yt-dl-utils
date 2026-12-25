@@ -65,7 +65,7 @@ func (g *Globals) AfterApply(ctx *kong.Context) error {
 	markerFile := filepath.Join(configDir, libraryName+".initialized")
 	g.Library = library.Library{}
 	if err = g.Library.New(configDir, g.LibraryDir, libraryName); err != nil {
-		return fmt.Errorf("failed to initialize library: %w", err)
+		return fmt.Errorf("AfterApply: configDir %s, g.LibraryDir %s, libraryName %s: %w", configDir, g.LibraryDir, libraryName, err)
 	}
 	g.BackupDir = filepath.Join(configDir, "backups")
 	if err := os.MkdirAll(g.BackupDir, 0755); err != nil {
@@ -85,8 +85,11 @@ func (g *Globals) AfterApply(ctx *kong.Context) error {
 	}
 
 	g.Ytdlp = ytdlp.Ytdlp{}
-	if err := g.Ytdlp.New(g.YtdlpFile, g.YtDlpDir); err != nil {
+	if err := g.Ytdlp.New(g.YtdlpFile, g.YtDlpDir, g.FfmpegFile); err != nil {
 		return fmt.Errorf("failed to initialize yt-dlp: %w", err)
+	}
+	if err := g.Ytdlp.Update(); err != nil {
+		return fmt.Errorf("AfterApply: %w", err)
 	}
 
 	logFile, err := log.Init(g.ConsoleLevel, g.FileLevel, filepath.Join(g.LogDir, libraryName+".log"))

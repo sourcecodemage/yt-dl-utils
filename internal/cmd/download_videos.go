@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"github.com/sourcecodemage/yt-dl-utils/internal/library"
+
 	"github.com/sourcecodemage/yt-dl-utils/internal/usecase"
 )
 
@@ -12,14 +12,14 @@ type DownloadVideosCmd struct {
 }
 
 // Run is automatically invoked by Kong when the create-nfo command is selected.
-func (d *DownloadVideosCmd) Run(globals *Globals, lib *library.Library) error {
-	if globals.Verbose {
-		fmt.Printf("Running DownloadVideoFiles files to library at %s.\n", globals.LibraryDir)
+func (d *DownloadVideosCmd) Run(g *Globals) error {
+	if g.Verbose {
+		fmt.Printf("Running DownloadVideoFiles files to library at %s.\n", g.LibraryDir)
 	}
 
 	fmt.Println("DownloadVideoFiles command selected.")
 	creator := &usecase.DownloadVideosCreator{}
-	if err := creator.Execute(lib, globals.LibraryDir); err != nil {
+	if err := creator.Execute(g.Library, g.Ytdlp); err != nil {
 		return fmt.Errorf("Download Video files: %w", err)
 	}
 	fmt.Println("DownloadVideoFiles command completed successfully.")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/sourcecodemage/yt-dl-utils/internal/common"
+	"github.com/sourcecodemage/yt-dl-utils/internal/errs"
 	_ "modernc.org/sqlite"
 )
 
@@ -21,42 +22,43 @@ func (l *Library) New(configPath string, libraryDir string, libraryName string) 
 	dbPath := filepath.Join(configPath, libraryName+".db")
 	db, err := createDb(dbPath)
 	if err != nil {
-		return fmt.Errorf("failed to initialize database: %w", err)
+		return errs.Errorf("createDb: dbPath %s: %w", dbPath, err)
 	}
 	l.Db = db
 	l.LibraryPath = libraryDir
 	l.LibraryName = libraryName
-
+	if err := l.LoadDevData(); err != nil {
+		return err
+	}
 	return nil
-
 }
 
 func createDb(dbPath string) (*sql.DB, error) {
 
 	if dbPath == "" {
-		return nil, fmt.Errorf("db path is empty")
+		return nil, errs.Errorf("db path is empty")
 	}
 
 	_, err := os.Stat(dbPath)
 	// exists := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("check database %s: %w", dbPath, err)
+		return nil, fmt.Errorf("check database %s: %w", dbPath, errs.Wrap(err))
 	}
 
 	dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)", dbPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open database %s: %w", dbPath, err)
+		return nil, fmt.Errorf("createDb: open database %s: %w", dbPath, errs.Wrap(err))
 	}
 
 	if err := db.Ping(); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("connect to database %s: %w", dbPath, err)
+		return nil, fmt.Errorf("createDb: connect to database %s: %w", dbPath, errs.Wrap(err))
 	}
 
 	if err := initializeTables(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("initialize tables: %w", err)
+		return nil, fmt.Errorf("createDb: initialize tables: %w", errs.Wrap(err))
 	}
 
 	return db, nil
@@ -71,21 +73,22 @@ func initializeTables(db *sql.DB) error {
 			updated_at DATETIME
 			)`); err != nil {
 		db.Close()
-		return fmt.Errorf("create table_status table: %w", err)
+		return fmt.Errorf("create table_status table: %w", errs.Wrap(err))
 	}
 
 	// Create video wanted table with id, service, and url columns
 	// containds links to videos, playlists, and channel video pages.
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS video_wanted (
-			service TEXT, 
-			type TEXT, 
-			url TEXT PRIMARY KEY 
+			service TEXT NOT NULL DEFAULT 'youtube', 
+			type TEXT NOT NULL, 
+			url TEXT PRIMARY KEY, 
+			description TEXT DEFAULT ''
 			)`); err != nil {
-		return fmt.Errorf("create table %s: %w", "video_wanted", err)
+		return fmt.Errorf("create table %s: %w", "video_wanted", errs.Wrap(err))
 	}
 
-	// create unavailable and unwanted tables with id, service, and reason columns
+	// create video inventory,unavailable, and unwanted tables with id, service, and reason columns
 	for _, table := range []string{
 		"video_inventory",
 		"video_unavailable",
@@ -93,10 +96,10 @@ func initializeTables(db *sql.DB) error {
 	} {
 		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			id TEXT PRIMARY KEY check(length(id) == 11), 
-			service TEXT, 
-			reason TEXT
+			service TEXT NOT NULL DEFAULT 'youtube', 
+			reason TEXT NOT NULL DEFAULT ''
 			)`, table)); err != nil {
-			return fmt.Errorf("create table %s: %w", table, err)
+			return fmt.Errorf("create table %s: %w", table, errs.Wrap(err))
 		}
 	}
 
@@ -107,7 +110,7 @@ func initializeTables(db *sql.DB) error {
 		id TEXT PRIMARY KEY check(length(id) <> 24 and id LIKE 'UC%'), 
 		service TEXT
 		)`); err != nil {
-		return fmt.Errorf("create table channel_inventory: %w", err)
+		return fmt.Errorf("create table channel_inventory: %w", errs.Wrap(err))
 	}
 
 	// create channel_unavailable table with id, service, and reason columns
@@ -118,7 +121,7 @@ func initializeTables(db *sql.DB) error {
 		service TEXT, 
 		reason TEXT
 		)`); err != nil {
-		return fmt.Errorf("create table channel_unavailable: %w", err)
+		return fmt.Errorf("create table channel_unavailable: %w", errs.Wrap(err))
 	}
 	return nil
 }
@@ -128,40 +131,70 @@ func (l *Library) RefreshVideoInventory(videoIds []string) error {
 	// Clear the existing video inventory
 	if _, err := l.Db.Exec(`DELETE FROM video_inventory`); err != nil {
 		l.Db.Close()
-		return fmt.Errorf("delete from video_inventory table: %w", err)
+		return fmt.Errorf("delete from video_inventory table: %w", errs.Wrap(err))
 	}
 	for _, videoID := range videoIds {
 		if _, err := l.Db.Exec(`INSERT INTO video_inventory (id, service) VALUES (?, ?) ON CONFLICT(id) DO NOTHING`, videoID, "youtube"); err != nil {
 			l.Db.Close()
-			return fmt.Errorf("insert video inventory: %w", err)
+			return fmt.Errorf("insert video inventory: %w", errs.Wrap(err))
 		}
 	}
 
 	return nil
 }
 
+func (l *Library) GetVideoRecords(tableName string, v *[]common.VideoRecord) error {
+
+	rows, err := l.Db.Query(fmt.Sprintf("SELECT id, service FROM %s", tableName))
+	if err != nil {
+
+		return fmt.Errorf("Fetch from table %s: %w", tableName, errs.Wrap(err))
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var videoID, service string
+		if err := rows.Scan(&videoID, &service); err != nil {
+			return fmt.Errorf("scan row from table %s: %w", tableName, errs.Wrap(err))
+		}
+		*v = append(*v, common.VideoRecord{
+			Id:      videoID,
+			Service: service,
+			Reason:  "",
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate rows from table %s: %w", tableName, errs.Wrap(err))
+	}
+	return nil
+}
+
 func (l *Library) GetVideoInventory(v *[]common.VideoRecord) error {
-	var tables = []string{"video_inventory", "video_unwanted", "video_unavailable"}
-	for _, table := range tables {
-		rows, err := l.Db.Query(fmt.Sprintf("SELECT id, service, reason FROM %s", table))
-		if err != nil {
-			return err
+	return l.GetVideoRecords("video_inventory", v)
+}
+
+func (l *Library) GetVideoUnwanted(v *[]common.VideoRecord) error {
+	return l.GetVideoRecords("video_unwanted", v)
+}
+
+func (l *Library) GetVideoUnavailable(v *[]common.VideoRecord) error {
+	return l.GetVideoRecords("video_unavailable", v)
+}
+
+func (l *Library) GetVideoWanted(u *[]string) error {
+	rows, err := l.Db.Query(fmt.Sprintf("SELECT url FROM %s", "video_wanted"))
+	if err != nil {
+		return fmt.Errorf("Fetch from table %s: %w", "video_wanted", errs.Wrap(err))
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var url string
+		if err := rows.Scan(&url); err != nil {
+			return fmt.Errorf("scan row from table %s: %w", "video_wanted", errs.Wrap(err))
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var videoID, service, reason string
-			if err := rows.Scan(&videoID, &service, &reason); err != nil {
-				return err
-			}
-			*v = append(*v, common.VideoRecord{
-				Id:      videoID,
-				Service: service,
-				Reason:  reason,
-			})
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
+		*u = append(*u, url)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate rows from table %s: %w", "video_wanted", errs.Wrap(err))
 	}
 	return nil
 
