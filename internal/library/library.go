@@ -104,25 +104,37 @@ func initializeTables(db *sql.DB) error {
 	}
 
 	// channel section
-	// create channel inventory table with id, and service columns
-	if _, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS channel_inventory (
-		id TEXT PRIMARY KEY check(length(id) <> 24 and id LIKE 'UC%'), 
-		service TEXT
-		)`); err != nil {
-		return fmt.Errorf("create table channel_inventory: %w", errs.Wrap(err))
+	// create channel inventory and channel unavailable tables with id, service ,and reason columns
+	for _, table := range []string{
+		"channel_inventory",
+		"channel_unavailable",
+	} {
+		if _, err := db.Exec(fmt.Sprintf(`
+		CREATE TABLE IF NOT EXISTS %s (
+			id TEXT PRIMARY KEY check(length(id) == 24 and id LIKE 'UC%%'), 
+		service TEXT DEFAULT 'youtube', 
+		reason TEXT DEFAULT ''
+			)`, table)); err != nil {
+			return fmt.Errorf("create table %s: %w", table, errs.Wrap(err))
+		}
+	}
+	return nil
+}
+
+// RefreshChannelInventory clears the existing channel inventory and updates it with the provided channel IDs.
+func (l *Library) RefreshChannelInventory(channelIds []string) error {
+	// Clear the existing channel inventory
+	if _, err := l.Db.Exec(`DELETE FROM channel_inventory`); err != nil {
+		l.Db.Close()
+		return fmt.Errorf("delete from channel_inventory table: %w", errs.Wrap(err))
+	}
+	for _, channelId := range channelIds {
+		if _, err := l.Db.Exec(`INSERT INTO channel_inventory (id, service, reason) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING`, channelId, "youtube", ""); err != nil {
+			l.Db.Close()
+			return fmt.Errorf("insert channel inventory: %w", errs.Wrap(err))
+		}
 	}
 
-	// create channel_unavailable table with id, service, and reason columns
-	// channel id field contraint ensures that the id is a valid channel id
-	if _, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS channel_unavailable (
-		id TEXT PRIMARY KEY check(length(id) <> 24), 
-		service TEXT, 
-		reason TEXT
-		)`); err != nil {
-		return fmt.Errorf("create table channel_unavailable: %w", errs.Wrap(err))
-	}
 	return nil
 }
 
@@ -195,6 +207,26 @@ func (l *Library) GetVideoWanted(u *[]string) error {
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterate rows from table %s: %w", "video_wanted", errs.Wrap(err))
+	}
+	return nil
+
+}
+
+func (l *Library) GetChannelWanted(ids *[]string) error {
+	rows, err := l.Db.Query(fmt.Sprintf("SELECT id FROM %s", "channel_inventory"))
+	if err != nil {
+		return fmt.Errorf("Fetch from table %s: %w", "channel_inventory", errs.Wrap(err))
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("scan row from table %s: %w", "channel_inventory", errs.Wrap(err))
+		}
+		*ids = append(*ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate rows from table %s: %w", "channel_inventory", errs.Wrap(err))
 	}
 	return nil
 

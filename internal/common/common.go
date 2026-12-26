@@ -23,6 +23,8 @@ var ChannelInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\
 var ChannelNfoFileRegex = regexp.MustCompile(`^tvshow\.nfo$`)
 var ChannelThumbnailFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
 var ChannelPosterFileRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]\.jpg$`)
+var channelIdRegex = regexp.MustCompile(`\[(?P<id>UC[A-Za-z0-9_-]{22})\]`)
+var ChannelDirectoryRegex = regexp.MustCompile(`^.+\s\[UC[A-Za-z0-9_-]{22}\]$`)
 
 var VideoInfoJsonFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.info\.json$`)
 var VideoFileRegex = regexp.MustCompile(`^.+\s\[[A-Za-z0-9_-]{11}\]\.mkv$`)
@@ -40,6 +42,15 @@ type VideoRecord struct {
 	Id      string
 	Service string
 	Reason  string
+}
+
+func ExtractChannelID(file string) string {
+	matches := channelIdRegex.FindStringSubmatch(file)
+	if len(matches) == 0 {
+		return ""
+	} else {
+		return matches[channelIdRegex.SubexpIndex("id")]
+	}
 }
 
 func ExtractVideoID(file string) string {
@@ -300,17 +311,6 @@ func isMarkerPadding(r rune) bool {
 	return r == ' ' || r == '_' || r == '-'
 }
 
-// original safeString function is commented out below for reference
-// func safeString(input string) string {
-// 	replacer := strings.NewReplacer(
-// 		"/", "⧸",
-// 		"?", "",
-// 		":", "-",
-// 		"*", "",
-// 	)
-// 	return replacer.Replace(input)
-// }
-
 // findFiles performs resursive search from root_dir_path down for files matching regular expression.
 // Hidden directories and files are skipped
 // Returns a string slice of complete file paths
@@ -348,6 +348,58 @@ func FindFiles(root_dir_path string, regex *regexp.Regexp) ([]string, error) {
 	}
 
 	return matches, nil
+}
+
+// FindDirectories appends absolute paths of directories whose names match regex.
+// Depth is inclusive, with the root at depth zero. Symlinks are not followed.
+// Matches found before an error remain in directories.
+func FindDirectories(rootDirPath string, minDepth, maxDepth int, regex *regexp.Regexp, directories *[]string) error {
+	if minDepth < 0 || maxDepth < minDepth {
+		return fmt.Errorf("invalid directory depth range: %d to %d", minDepth, maxDepth)
+	}
+	if regex == nil {
+		return fmt.Errorf("directory name regular expression is nil")
+	}
+	if directories == nil {
+		return fmt.Errorf("directory results slice is nil")
+	}
+
+	root, err := filepath.Abs(rootDirPath)
+	if err != nil {
+		return fmt.Errorf("resolve root directory: %w", err)
+	}
+
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !entry.IsDir() {
+			if path == root {
+				return fmt.Errorf("root path %q is not a directory", root)
+			}
+			return nil
+		}
+
+		relativePath, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		depth := 0
+		if relativePath != "." {
+			depth = strings.Count(relativePath, string(filepath.Separator)) + 1
+		}
+		if depth >= minDepth && regex.MatchString(entry.Name()) {
+			*directories = append(*directories, path)
+		}
+		if depth == maxDepth {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("walk directory %q: %w", root, err)
+	}
+	return nil
 }
 
 // createEpisodeId create hash of video id , truncates it to 5 digits, and returns it and an error.
