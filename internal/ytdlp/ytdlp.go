@@ -2,11 +2,16 @@ package ytdlp
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/sourcecodemage/yt-dl-utils/internal/errs"
 	"github.com/sourcecodemage/yt-dl-utils/internal/library"
@@ -61,7 +66,60 @@ func (y *Ytdlp) Update() error {
 
 }
 
+// CheckYouTubeCookies probes the signed-in subscriptions feed without downloading videos.
+func (y *Ytdlp) CheckYouTubeCookies() error {
+	info, err := os.Stat(y.YtdlpCookieFile)
+	if err != nil {
+		return fmt.Errorf("check YouTube cookie file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("YouTube cookie file %q is not a regular file", y.YtdlpCookieFile)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, y.YtdlpFile,
+		"--ignore-config",
+		"--cookies", y.YtdlpCookieFile,
+		"--no-cache-dir",
+		"--flat-playlist",
+		"--playlist-end", "1",
+		"--dump-single-json",
+		":ytsubs",
+	)
+	cmd.Dir = y.YtdlpWorkDir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("YouTube cookie authentication check: %w", ctx.Err())
+		}
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return fmt.Errorf("YouTube cookie authentication check failed: %w: %s", err, detail)
+		}
+		return fmt.Errorf("YouTube cookie authentication check failed: %w", err)
+	}
+
+	var result struct {
+		Type string `json:"_type"`
+		ID   string `json:"id"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		return fmt.Errorf("decode YouTube authentication check response: %w", err)
+	}
+	if result.Type != "playlist" || result.ID != "subscriptions" {
+		return fmt.Errorf("YouTube cookie authentication check returned an unexpected subscriptions response")
+	}
+	slog.Info("YouTube cookie authentication check passed")
+	return nil
+}
+
 func (y *Ytdlp) DownloadVideos(l *library.Library) error {
+	if err := y.CheckYouTubeCookies(); err != nil {
+		return fmt.Errorf("DownloadVideos: %w", err)
+	}
+
 	cmd := exec.Command(y.YtdlpFile,
 		"--batch-file", y.YtdlpBatchFile,
 		"--cookies", y.YtdlpCookieFile,
@@ -75,6 +133,7 @@ func (y *Ytdlp) DownloadVideos(l *library.Library) error {
 		"--ffmpeg-location", y.YtdlpFfmpegFile,
 		"--force-overwrites",
 		"--ignore-no-formats-error",
+		"--ignore-errors",
 		"--js-runtimes", "deno:/opt/homebrew/bin/deno",
 		"--js-runtimes", "node:/opt/homebrew/bin/node",
 		"--js-runtimes", "quickjs:/opt/homebrew/bin/qjs",
@@ -111,20 +170,19 @@ func (y *Ytdlp) DownloadVideos(l *library.Library) error {
 	cmd.Stdout = io.MultiWriter(os.Stdout, &stdoutBuf)
 	cmd.Stderr = io.MultiWriter(os.Stderr, &stderrBuf)
 
-	err := cmd.Run()
+	cmd.Run()
 
 	fmt.Println("\n--- Captured Results ---")
 	fmt.Printf("Stdout: %s", stdoutBuf.String())
 	fmt.Printf("Stderr: %s", stderrBuf.String())
 
-	if err != nil {
-		return fmt.Errorf("DownloadVideos: %w", errs.Wrap(err))
-	}
+	// if err != nil {
+	// 	return fmt.Errorf("DownloadVideos: %w", errs.Wrap(err))
+	// }
 
 	return nil
 }
 
-// TODO download channel metadata
 func (y *Ytdlp) DownloadChannelMetadata(l *library.Library) error {
 	cmd := exec.Command(y.YtdlpFile,
 		"--batch-file", y.YtdlpChannelBatchFile,

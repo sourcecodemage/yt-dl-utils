@@ -127,30 +127,30 @@ type DownloadVideosCreator struct {
 }
 
 func (d *DownloadVideosCreator) Execute(l library.Library, y ytdlp.Ytdlp) error {
-	// if err := updateVideoInventory(&l); err != nil {
-	// 	return err
-	// }
+	if err := updateVideoInventory(&l); err != nil {
+		return err
+	}
 
-	// if err := createDownloadArchiveFile(l, y); err != nil {
-	// 	return err
-	// }
+	if err := createDownloadArchiveFile(l, y); err != nil {
+		return err
+	}
 
-	// if err := createVideoBatchFile(l, y); err != nil {
-	// 	return err
-	// }
+	if err := createVideoBatchFile(l, y); err != nil {
+		return err
+	}
 
-	// if err := y.DownloadVideos(&l); err != nil {
-	// 	return err
-	// }
+	if err := y.DownloadVideos(&l); err != nil {
+		return err
+	}
 
-	// // rename downloaded video files
-	// if err := renameVideoFiles(l.LibraryPath, l.LibraryPath, false); err != nil {
-	// 	return err
-	// }
+	// rename downloaded video files
+	if err := renameVideoFiles(l.LibraryPath, l.LibraryPath, false); err != nil {
+		return err
+	}
 
-	// if err := createEpisodeNfoFiles(l.LibraryPath); err != nil {
-	// 	return err
-	// }
+	if err := createEpisodeNfoFiles(l.LibraryPath); err != nil {
+		return err
+	}
 
 	if err := updateChannelInventory(&l); err != nil {
 		return err
@@ -165,6 +165,9 @@ func (d *DownloadVideosCreator) Execute(l library.Library, y ytdlp.Ytdlp) error 
 	}
 
 	if err := createShowNfoFiles(l.LibraryPath); err != nil {
+		return err
+	}
+	if err := createShowThumbnailFiles(l.LibraryPath); err != nil {
 		return err
 	}
 

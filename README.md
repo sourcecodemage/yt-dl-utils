@@ -8,6 +8,10 @@
 - Youtube Channels - download channel metadata. Create tvshow.nfo file. Create show.jpg file.
 - Youtube Playlist - Remove entries from download playload that are in your library. 
 
+Before downloading videos, the configured `cookies.txt` is checked against the
+signed-in YouTube subscriptions feed. The download stops if authentication
+cannot be verified, including when YouTube or the network is unavailable.
+
 NFO File
 - Generates [video file name].nfo file for each video
 - Generates tvshow.nfo file for each channel
