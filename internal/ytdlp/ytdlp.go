@@ -19,37 +19,37 @@ import (
 
 type Ytdlp struct {
 	// Add fields for Ytdlp configuration if needed
-	YtdlpBatchFile           string
-	YtdlpCookieFile          string
-	YtdlpDownloadArchiveFile string
-	YtdlpFfmpegFile          string
-	YtdlpFile                string
-	YtdlpTempDir             string
-	YtdlpWorkDir             string
-	YtdlpChannelBatchFile    string
+	BatchFile           string
+	ChannelBatchFile    string
+	CookieFile          string
+	DownloadArchiveFile string
+	DownloadsDir        string
+	FfmpegFile          string
+	TempDir             string
+	YtdlpFile           string
 }
 
-func (y *Ytdlp) New(ytdlpFile string, ytdlpWorkDir string, ffmpegFile string) error {
-	y.YtdlpWorkDir = ytdlpWorkDir
-	y.YtdlpDownloadArchiveFile = filepath.Join(y.YtdlpWorkDir, "youtube_download_archive.txt")
-	y.YtdlpBatchFile = filepath.Join(y.YtdlpWorkDir, "youtube_batch.txt")
-	y.YtdlpChannelBatchFile = filepath.Join(y.YtdlpWorkDir, "youtube_channel_batch.txt")
-	y.YtdlpTempDir = filepath.Join(y.YtdlpWorkDir, "downloads")
-	if err := os.MkdirAll(y.YtdlpTempDir, 0755); err != nil {
-		return fmt.Errorf("failed to create temp dir: %w", errs.Wrap(err))
+func (y *Ytdlp) New(ytdlpFile, ffmpegFile, appHomeDir, downloadsDir, tempDir string) error {
+	y.BatchFile = filepath.Join(tempDir, "youtube_batch.txt")
+	y.ChannelBatchFile = filepath.Join(tempDir, "youtube_channel_batch.txt")
+	y.CookieFile = filepath.Join(appHomeDir, "cookies.txt")
+	if _, err := os.Stat(y.CookieFile); os.IsNotExist(err) {
+		return fmt.Errorf("Verify cookie file: %w", errs.Wrap(err, slog.String("CookieFile", y.CookieFile)))
+	}
+	y.DownloadArchiveFile = filepath.Join(tempDir, "youtube_download_archive.txt")
+	y.DownloadsDir = downloadsDir
+	y.FfmpegFile = ffmpegFile
+	if _, err := os.Stat(y.FfmpegFile); os.IsNotExist(err) {
+		return fmt.Errorf("Verify ffmpeg file: %w", errs.Wrap(err, slog.String("FfmpegFile", y.FfmpegFile)))
+	}
+
+	y.TempDir = tempDir
+	if _, err := os.Stat(y.TempDir); os.IsNotExist(err) {
+		return fmt.Errorf("Verify temp dir: %w", errs.Wrap(err))
 	}
 	y.YtdlpFile = ytdlpFile
 	if _, err := os.Stat(y.YtdlpFile); os.IsNotExist(err) {
-		return fmt.Errorf("Verify yt-dlp file: YtdlpFile %s: %w", y.YtdlpFile, errs.Wrap(err))
-	}
-
-	y.YtdlpCookieFile = filepath.Join(y.YtdlpWorkDir, "cookies.txt")
-	if _, err := os.Stat(y.YtdlpCookieFile); os.IsNotExist(err) {
-		return fmt.Errorf("Verify cookie file: YtdlpCookieFile %s: %w", y.YtdlpCookieFile, errs.Wrap(err))
-	}
-	y.YtdlpFfmpegFile = ffmpegFile
-	if _, err := os.Stat(y.YtdlpFfmpegFile); os.IsNotExist(err) {
-		return fmt.Errorf("Verify ffmpeg file: YtdlpFfmpegFile %s: %w", y.YtdlpFfmpegFile, errs.Wrap(err))
+		return fmt.Errorf("Verify yt-dlp file: %w", errs.Wrap(err, slog.String("YtdlpFile", y.YtdlpFile)))
 	}
 
 	return nil
@@ -58,7 +58,7 @@ func (y *Ytdlp) New(ytdlpFile string, ytdlpWorkDir string, ffmpegFile string) er
 func (y *Ytdlp) Update() error {
 
 	cmd := exec.Command(y.YtdlpFile, "--update-to", "nightly")
-	cmd.Dir = y.YtdlpWorkDir
+	cmd.Dir = y.TempDir
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("Update ytdlp: %w", errs.Wrap(err))
 	}
@@ -68,26 +68,26 @@ func (y *Ytdlp) Update() error {
 
 // CheckYouTubeCookies probes the signed-in subscriptions feed without downloading videos.
 func (y *Ytdlp) CheckYouTubeCookies() error {
-	info, err := os.Stat(y.YtdlpCookieFile)
+	info, err := os.Stat(y.CookieFile)
 	if err != nil {
 		return fmt.Errorf("check YouTube cookie file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("YouTube cookie file %q is not a regular file", y.YtdlpCookieFile)
+		return fmt.Errorf("YouTube cookie file %q is not a regular file", y.CookieFile)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, y.YtdlpFile,
 		"--ignore-config",
-		"--cookies", y.YtdlpCookieFile,
+		"--cookies", y.CookieFile,
 		"--no-cache-dir",
 		"--flat-playlist",
 		"--playlist-end", "1",
 		"--dump-single-json",
 		":ytsubs",
 	)
-	cmd.Dir = y.YtdlpWorkDir
+	cmd.Dir = y.TempDir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -121,16 +121,16 @@ func (y *Ytdlp) DownloadVideos(l *library.Library) error {
 	}
 
 	cmd := exec.Command(y.YtdlpFile,
-		"--batch-file", y.YtdlpBatchFile,
-		"--cookies", y.YtdlpCookieFile,
-		"--download-archive", y.YtdlpDownloadArchiveFile,
+		"--batch-file", y.BatchFile,
+		"--cookies", y.CookieFile,
+		"--download-archive", y.DownloadArchiveFile,
 		"--write-subs",
 		"--sub-langs", "en",
 		"--embed-chapters",
 		"--embed-metadata",
 		"--embed-subs",
 		"--compat-options", "allow-unsafe-exec-expansion",
-		"--ffmpeg-location", y.YtdlpFfmpegFile,
+		"--ffmpeg-location", y.FfmpegFile,
 		"--force-overwrites",
 		"--ignore-no-formats-error",
 		"--ignore-errors",
@@ -152,7 +152,7 @@ func (y *Ytdlp) DownloadVideos(l *library.Library) error {
 		"--no-write-playlist-metafiles",
 		"--output", "%(channel)s [%(channel_id)s]/Season %(upload_date>%Y)s/%(channel)s - S%(upload_date>%Y)sE%(upload_date>%m%d)s - %(title)s [%(id)s].%(ext)s",
 		"--paths", "home:"+l.LibraryPath,
-		"--paths", "temp:"+y.YtdlpTempDir,
+		"--paths", "temp:"+y.DownloadsDir,
 		"--remux-video", "mkv",
 		"-t", "mkv",
 		"-t", "sleep",
@@ -163,7 +163,7 @@ func (y *Ytdlp) DownloadVideos(l *library.Library) error {
 		"--convert-thumbnails", "jpg",
 	)
 
-	cmd.Dir = y.YtdlpWorkDir
+	cmd.Dir = y.TempDir
 	var stdoutBuf, stderrBuf bytes.Buffer
 
 	// Write to both the terminal and the buffer simultaneously
@@ -185,17 +185,17 @@ func (y *Ytdlp) DownloadVideos(l *library.Library) error {
 
 func (y *Ytdlp) DownloadChannelMetadata(l *library.Library) error {
 	cmd := exec.Command(y.YtdlpFile,
-		"--batch-file", y.YtdlpChannelBatchFile,
+		"--batch-file", y.ChannelBatchFile,
 		"--compat-options", "allow-unsafe-exec-expansion",
 		"--convert-thumbnails", "jpg",
-		"--cookies", y.YtdlpCookieFile,
+		"--cookies", y.CookieFile,
 		"--js-runtimes", "deno:/opt/homebrew/bin/deno",
 		"--js-runtimes", "node:/opt/homebrew/bin/node",
 		"--js-runtimes", "quickjs:/opt/homebrew/bin/qjs",
 		"--no-abort-on-error",
 		"--output", "%(channel)s [%(channel_id)s]/%(title)s [%(channel_id)s].%(ext)s",
 		"--paths", "home:"+l.LibraryPath,
-		"--paths", "temp:"+y.YtdlpTempDir,
+		"--paths", "temp:"+y.DownloadsDir,
 		"--playlist-items", "0,0",
 		"--verbose",
 		"--write-info-json",
@@ -203,7 +203,7 @@ func (y *Ytdlp) DownloadChannelMetadata(l *library.Library) error {
 		"-t", "sleep",
 	)
 
-	cmd.Dir = y.YtdlpWorkDir
+	cmd.Dir = y.TempDir
 	var stdoutBuf, stderrBuf bytes.Buffer
 
 	// Write to both the terminal and the buffer simultaneously

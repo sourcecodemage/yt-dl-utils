@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -15,21 +16,16 @@ import (
 type Library struct {
 	Db          *sql.DB
 	LibraryPath string
-	LibraryName string
 }
 
-func (l *Library) New(configPath string, libraryDir string, libraryName string) error {
-	dbPath := filepath.Join(configPath, libraryName+".db")
+func (l *Library) New(appHomeDir string, libraryDir string) error {
+	dbPath := filepath.Join(appHomeDir, "library.db")
 	db, err := createDb(dbPath)
 	if err != nil {
 		return errs.Errorf("createDb: dbPath %s: %w", dbPath, err)
 	}
 	l.Db = db
 	l.LibraryPath = libraryDir
-	l.LibraryName = libraryName
-	if err := l.LoadDevData(); err != nil {
-		return err
-	}
 	return nil
 }
 
@@ -230,4 +226,61 @@ func (l *Library) GetChannelWanted(ids *[]string) error {
 	}
 	return nil
 
+}
+
+func (l *Library) LoadSeedData(seedDir string) error {
+
+	videoUnavailableFile := filepath.Join(seedDir, "video_unavailable.sql")
+	if _, err := os.Stat(videoUnavailableFile); err == nil {
+		data, err := os.ReadFile(videoUnavailableFile)
+		if err != nil {
+			return fmt.Errorf("read SQL file %s: %w", "video_unavailable.sql", errs.Wrap(err))
+		} else {
+			videoUnavailableSQL := string(data)
+			if _, err := l.Db.Exec(videoUnavailableSQL); err != nil {
+				return fmt.Errorf("execute SQL from file: %w", errs.Wrap(err, slog.String("SQLFile", videoUnavailableSQL)))
+			}
+		}
+	}
+
+	videoUnwantedFile := filepath.Join(seedDir, "video_unavailable.sql")
+	if _, err := os.Stat(videoUnwantedFile); err == nil {
+		data, err := os.ReadFile(videoUnwantedFile)
+		if err != nil {
+			return fmt.Errorf("read SQL file %s: %w", "video_unavailable.sql", errs.Wrap(err))
+		} else {
+			videoUnwantedSQL := string(data)
+			if _, err := l.Db.Exec(videoUnwantedSQL); err != nil {
+				return fmt.Errorf("execute SQL from file: %w", errs.Wrap(err, slog.String("SQLFile", videoUnwantedSQL)))
+			}
+		}
+	}
+
+	videoWantedFile := filepath.Join(seedDir, "video_wanted.sql")
+	if _, err := os.Stat(videoWantedFile); err == nil {
+		data, err := os.ReadFile(videoWantedFile)
+		if err != nil {
+			return fmt.Errorf("read SQL file %s: %w", "video_unavailable.sql", errs.Wrap(err))
+		} else {
+			videoWantedSQL := string(data)
+			if _, err := l.Db.Exec(videoWantedSQL); err != nil {
+				return fmt.Errorf("execute SQL from file: %w", errs.Wrap(err, slog.String("SQLFile", videoWantedSQL)))
+			}
+		}
+	}
+
+	channelUnavailableFile := filepath.Join(seedDir, "channel_unavailable.sql")
+	if _, err := os.Stat(channelUnavailableFile); err == nil {
+		data, err := os.ReadFile(channelUnavailableFile)
+		if err != nil {
+			return fmt.Errorf("read SQL file %s: %w", "video_unavailable.sql", errs.Wrap(err))
+		} else {
+			channelUnavailableSQL := string(data)
+			if _, err := l.Db.Exec(channelUnavailableSQL); err != nil {
+				return fmt.Errorf("execute SQL from file: %w", errs.Wrap(err, slog.String("SQLFile", channelUnavailableSQL)))
+			}
+		}
+	}
+
+	return nil
 }

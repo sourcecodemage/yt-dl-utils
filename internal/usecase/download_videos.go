@@ -65,7 +65,7 @@ func createDownloadArchiveFile(l library.Library, y ytdlp.Ytdlp) error {
 	}
 
 	// create the download archive file based on the video records
-	downloadArchiveFile, err := os.OpenFile(y.YtdlpDownloadArchiveFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
+	downloadArchiveFile, err := os.OpenFile(y.DownloadArchiveFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func createDownloadArchiveFile(l library.Library, y ytdlp.Ytdlp) error {
 
 func createVideoBatchFile(l library.Library, y ytdlp.Ytdlp) error {
 	// Implement the logic to create the video batch file
-	batchFile, err := os.OpenFile(y.YtdlpBatchFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
+	batchFile, err := os.OpenFile(y.BatchFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func createVideoBatchFile(l library.Library, y ytdlp.Ytdlp) error {
 
 func createChannelBatchFile(l library.Library, y ytdlp.Ytdlp) error {
 	// Implement the logic to create the video batch file
-	batchFile, err := os.OpenFile(y.YtdlpChannelBatchFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
+	batchFile, err := os.OpenFile(y.ChannelBatchFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
