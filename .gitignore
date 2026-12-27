@@ -1,7 +1,9 @@
 # ignore working files
 bin/*
-conf
+conf/*
+config/*
 downloads/*
 lists/*
 logs/*
 workdir/*
+.*

@@ -367,14 +367,14 @@ function download_videos {
     printf "Before download: Your Youtube library has %s videos.\n" "${YOUTUBE_LIBRARY_COUNT_START}"
     # Download episodes
     caffeinate "${YTDLP_FILE}" \
-        --add-metadata \
         --batch-file "${BATCH_FILE}" \
         "${COOKIE_ARGS[@]}" \
         --download-archive "${DOWNLOAD_ARCHIVE_FILE}"  \
         --write-subs \
         --sub-langs en \
-        --embed-subs \
         --embed-chapters \
+        --embed-metadata \
+        --embed-subs \
         --compat-options allow-unsafe-exec-expansion \
         --ffmpeg-location "${FFMPEG_LOCATION}"  \
         --exec "post_process:echo '%(channel_url)s' | grep -v -f ${CHANNEL_LIST_URLS} >> ${CHANNEL_URLS_LIST_TMP_FILE} || true" \
@@ -389,6 +389,7 @@ function download_videos {
         --match-filters "was_live != true" \
         --match-filters "live_status!=is_upcoming" \
         --match-filters "availability!=subscriber_only" \
+        --match-filters "availability!=private" \
         --match-filters "original_url!*=/shorts/ & url!*=/shorts/"  \
         --no-abort-on-error  \
         --no-playlist  \
@@ -400,10 +401,6 @@ function download_videos {
         --paths "home:${HOME_DIR}" \
         --paths "temp:${TEMP_DIR}"  \
         --remux-video mkv \
-        --replace-in-metadata channel,title "/" "⧸" \
-        --replace-in-metadata channel,title "\?" "" \
-        --replace-in-metadata channel,title ":" "-" \
-        --replace-in-metadata channel,title "\*" "" \
         -t "mkv" \
         -t sleep \
         --verbose \
