@@ -1,47 +1,53 @@
 package main
 
 import (
-	"errors"
-	"fmt"
-	"log/slog"
+	"os"
 
 	"github.com/alecthomas/kong"
+	"github.com/sourcecodemage/yt-dl-utils/internal/app"
 	"github.com/sourcecodemage/yt-dl-utils/internal/cmd"
+	"github.com/sourcecodemage/yt-dl-utils/internal/config"
 	"github.com/sourcecodemage/yt-dl-utils/internal/errs"
+	"github.com/sourcecodemage/yt-dl-utils/internal/log"
 )
 
 // main function orchestrates the command-line interface and dispatches commands to their respective handlers.
 func main() {
 
+	appConfig := config.NewAppConfig()
+	if err := log.Init(appConfig.ConsoleLogLevel); err != nil {
+		errs.LogFatalError(err)
+		os.Exit(1)
+	}
+
 	cli := cmd.CLI{}
-	// parse the command line
-	ctx := kong.Parse(&cli,
-		kong.Configuration(kong.JSON),
+	parser, err := kong.New(&cli,
 		kong.Name("yt-dl-utils"),
 		kong.Description("A CLI wrapper to provide extra functionality to yt-dlp."),
 		kong.UsageOnError(),
-		kong.Bind(&cli.Globals),
+		kong.Bind(&appConfig),
 	)
-
-	if err := ctx.Run(); err != nil {
-		logFatalError(err)
-		ctx.FatalIfErrorf(err)
+	if err != nil {
+		errs.LogFatalError(err)
+		os.Exit(1)
 	}
-}
 
-func logFatalError(err error) {
-	var srcErr *errs.SourceError
-	if errors.As(err, &srcErr) {
-		args := []any{
-			slog.String("origin", fmt.Sprintf("%s:%d", srcErr.File, srcErr.Line)),
-		}
-		// Build log arguments starting with the exact origin
-		for _, attr := range srcErr.Attrs {
-			args = append(args, attr)
-		}
-		slog.Error(srcErr.Error(), args...)
-
-	} else {
-		slog.Error(err.Error())
+	ctx, err := parser.Parse(os.Args[1:])
+	if err != nil {
+		errs.LogFatalError(err)
+		os.Exit(1)
 	}
+	appConfig.AppHomeDir = cli.AppHomeDir
+	myApp := app.NewApp(appConfig, ctx)
+
+	if err := myApp.Initialize(); err != nil {
+		errs.LogFatalError(err)
+		os.Exit(1)
+	}
+
+	if err := myApp.Run(); err != nil {
+		errs.LogFatalError(err)
+		os.Exit(1)
+	}
+
 }

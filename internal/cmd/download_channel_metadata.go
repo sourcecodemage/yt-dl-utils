@@ -6,7 +6,7 @@ type DownloadChannelMetadataCmd struct {
 	Force   bool   `help:"Force overwrite of existing NFO files" default:"false"`
 }
 
-// Run is automatically invoked by Kong when the create-nfo command is selected.
-func (d *DownloadChannelMetadataCmd) Run(globals *Globals) error {
+// Run is automatically invoked by Kong when the download-channel-metadata command is selected.
+func (d *DownloadChannelMetadataCmd) Run() error {
 	return nil
 }

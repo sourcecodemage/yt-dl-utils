@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/sourcecodemage/yt-dl-utils/internal/config"
 	"github.com/sourcecodemage/yt-dl-utils/internal/usecase"
 )
 
@@ -13,11 +14,11 @@ type CreateNFOCmd struct {
 }
 
 // Run is automatically invoked by Kong when the create-nfo command is selected.
-func (cmd *CreateNFOCmd) Run(cli *CLI) error {
+func (cmd *CreateNFOCmd) Run(config *config.Config) error {
 
 	fmt.Println("Create NFO command selected.")
 	creator := &usecase.NFOCreator{}
-	if err := creator.Execute(cli.LibraryDir); err != nil {
+	if err := creator.Execute(config.LibraryDir); err != nil {
 		return fmt.Errorf("generate NFO files: %w", err)
 	}
 	fmt.Println("nfo command completed successfully.")

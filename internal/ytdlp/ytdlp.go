@@ -29,30 +29,49 @@ type Ytdlp struct {
 	YtdlpFile           string
 }
 
-func (y *Ytdlp) New(ytdlpFile, ffmpegFile, appHomeDir, downloadsDir, tempDir string) error {
+func validateExecutable(path, name string) error {
+	if filepath.Base(path) == path && filepath.VolumeName(path) == "" && path != "." && path != ".." {
+		if _, err := exec.LookPath(path); err != nil {
+			return fmt.Errorf("resolve %s executable: %w", name, err)
+		}
+		return nil
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("verify %s file exists: %w", name, err)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("verify %s file exists: path is a directory", name)
+	}
+	return nil
+}
+
+func NewYtdlp(ytdlpFile, ffmpegFile, appHomeDir, downloadsDir, tempDir string) (*Ytdlp, error) {
+	y := &Ytdlp{}
 	y.BatchFile = filepath.Join(tempDir, "youtube_batch.txt")
 	y.ChannelBatchFile = filepath.Join(tempDir, "youtube_channel_batch.txt")
 	y.CookieFile = filepath.Join(appHomeDir, "cookies.txt")
 	if _, err := os.Stat(y.CookieFile); os.IsNotExist(err) {
-		return fmt.Errorf("Verify cookie file: %w", errs.Wrap(err, slog.String("CookieFile", y.CookieFile)))
+		return nil, fmt.Errorf("Verify cookie file: %w", errs.Wrap(err, slog.String("CookieFile", y.CookieFile)))
 	}
 	y.DownloadArchiveFile = filepath.Join(tempDir, "youtube_download_archive.txt")
 	y.DownloadsDir = downloadsDir
 	y.FfmpegFile = ffmpegFile
-	if _, err := os.Stat(y.FfmpegFile); os.IsNotExist(err) {
-		return fmt.Errorf("Verify ffmpeg file: %w", errs.Wrap(err, slog.String("FfmpegFile", y.FfmpegFile)))
+	if err := validateExecutable(y.FfmpegFile, "ffmpeg"); err != nil {
+		return nil, errs.Wrap(err, slog.String("FfmpegFile", y.FfmpegFile))
 	}
 
 	y.TempDir = tempDir
 	if _, err := os.Stat(y.TempDir); os.IsNotExist(err) {
-		return fmt.Errorf("Verify temp dir: %w", errs.Wrap(err))
+		return nil, fmt.Errorf("Verify temp dir exists: %w", errs.Wrap(err, slog.String("TempDir", y.TempDir)))
 	}
 	y.YtdlpFile = ytdlpFile
-	if _, err := os.Stat(y.YtdlpFile); os.IsNotExist(err) {
-		return fmt.Errorf("Verify yt-dlp file: %w", errs.Wrap(err, slog.String("YtdlpFile", y.YtdlpFile)))
+	if err := validateExecutable(y.YtdlpFile, "yt-dlp"); err != nil {
+		return nil, errs.Wrap(err, slog.String("YtdlpFile", y.YtdlpFile))
 	}
 
-	return nil
+	return y, nil
 }
 
 func (y *Ytdlp) Update() error {

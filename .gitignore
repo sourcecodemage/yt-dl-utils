@@ -6,3 +6,4 @@ downloads/*
 lists/*
 logs/*
 workdir/*
+.*

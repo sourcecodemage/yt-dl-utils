@@ -6,7 +6,7 @@ type DownloadVideoMetadataCmd struct {
 	Force   bool   `help:"Force overwrite of existing NFO files" default:"false"`
 }
 
-// Run is automatically invoked by Kong when the create-nfo command is selected.
-func (d *DownloadVideoMetadataCmd) Run(globals *Globals) error {
+// Run is automatically invoked by Kong when the download-video-metadata command is selected.
+func (d *DownloadVideoMetadataCmd) Run() error {
 	return nil
 }

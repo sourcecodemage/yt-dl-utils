@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/sourcecodemage/yt-dl-utils/internal/config"
 	"github.com/sourcecodemage/yt-dl-utils/internal/usecase"
 )
 
@@ -15,14 +16,14 @@ type RenameVideoFilesCmd struct {
 }
 
 // Run is automatically invoked by Kong when the rename-files command is selected.
-func (r *RenameVideoFilesCmd) Run(globals *Globals) error {
+func (r *RenameVideoFilesCmd) Run(cli *CLI, config *config.Config) error {
 	if r.SrcDir == "" {
-		r.SrcDir = globals.LibraryDir
+		r.SrcDir = config.LibraryDir
 	}
 	if r.SrcDir == "" {
 		return fmt.Errorf("Rename files: --src-dir not provided and home_dir is not set")
 	}
-	if globals.Verbose {
+	if cli.Verbose {
 		slog.Info(fmt.Sprintf("Renaming video files in library %s with destination set to %s. Force overwrite is set to %v\n", r.SrcDir, r.DstDir, r.Force))
 	}
 

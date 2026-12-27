@@ -1,6 +1,7 @@
 package errs
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -46,5 +47,22 @@ func Wrap(err error, attrs ...slog.Attr) error {
 		File:  file,
 		Line:  line,
 		Attrs: attrs,
+	}
+}
+
+func LogFatalError(err error) {
+	var srcErr *SourceError
+	if errors.As(err, &srcErr) {
+		args := []any{
+			slog.String("origin", fmt.Sprintf("%s:%d", srcErr.File, srcErr.Line)),
+		}
+		// Build log arguments starting with the exact origin
+		for _, attr := range srcErr.Attrs {
+			args = append(args, attr)
+		}
+		slog.Error(srcErr.Error(), args...)
+
+	} else {
+		slog.Error(err.Error())
 	}
 }
