@@ -8,12 +8,18 @@ import (
 	"github.com/sourcecodemage/yt-dl-utils/internal/ytdlp"
 )
 
-func DefaultConfig() Config {
-	return Config{
+type ConfigDefaults struct {
+	ConsoleLogLevel string
+	FfmpegFile      string
+	FileLogLevel    string
+	YtdlpFile       string
+}
+
+func DefaultConfigFile() ConfigDefaults {
+	return ConfigDefaults{
 		ConsoleLogLevel: "warn",
 		FfmpegFile:      "ffmpeg",
 		FileLogLevel:    "warn",
-		LibraryDir:      "",
 		YtdlpFile:       "yt-dlp",
 	}
 }

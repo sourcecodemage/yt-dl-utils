@@ -24,7 +24,7 @@ type InitConfig struct {
 func initializeApplication(g InitConfig) error {
 
 	if err := os.MkdirAll(g.BackupDir, 0755); err != nil {
-		return fmt.Errorf("failed to create subdirectory %s: %w", g.BackupDir, err)
+		return fmt.Errorf("failed to create subdirectory %w", errs.Wrap(err, slog.String("BackupDir", g.BackupDir)))
 	}
 	if err := os.MkdirAll(g.DownloadsDir, 0755); err != nil {
 		return fmt.Errorf("failed to create downloads directory %s: %w", g.DownloadsDir, err)
@@ -45,7 +45,7 @@ func initializeApplication(g InitConfig) error {
 			return fmt.Errorf("failed to create config file %w", errs.Wrap(err, slog.String("ConfigFilePath", g.ConfigFilePath)))
 		}
 		defer f.Close()
-		data, err := json.MarshalIndent(config.DefaultConfig(), "", "  ")
+		data, err := json.MarshalIndent(config.DefaultConfigFile(), "", "  ")
 		if err != nil {
 			return fmt.Errorf("marshal default config: %w", errs.Wrap(err))
 		}
@@ -53,6 +53,11 @@ func initializeApplication(g InitConfig) error {
 
 		if _, err := f.Write(data); err != nil {
 			return fmt.Errorf("write default config: %w", err)
+		}
+
+		_, err = f.WriteString("\n// LibraryDir: \"enter library directory path here\"\n")
+		if err != nil {
+			return fmt.Errorf("write comment to default config file: %w", errs.Wrap(err))
 		}
 
 	} else if err != nil {
