@@ -73,31 +73,40 @@ git push origin v0.1.0
 
 The workflow builds the release binaries and publishes them with checksums in the project's Releases tab. Use a new version for each release; tags must match `VERSION` exactly and existing tags cannot be reused.
 
-##  Database Migration
+### Development Builds
 
-If you are  migrating from another app, you can migrate data by formatting it as space separated or comma separated and import it.
+Rolling pre-release binaries built automatically from the latest `main` branch are available under the `dev` tag:
 
-### videos_unwanted
+```bash
+# macOS (Apple Silicon)
+curl -fL -o yt-dlp-utils https://github.com && chmod +x yt-dlp-utils
 
-Column order -   id service reason
+# Linux (AMD64)
+curl -fL -o yt-dlp-utils https://github.com && chmod +x yt-dlp-utils
 
-```
-sqlite3 /path/to/database
-.separator " "
-.import youtube_video_unwanted.txt video_unwanted
-```
-
-### videos_unavailable
-
-Column order -   id service reason
-
-```
-sqlite3 /path/to/database
-.separator " "
-.import youtube_video_unavailable.txt video_unavailable
+# Windows (AMD64)
+curl -fL -o yt-dlp-utils.exe https://github.com
 ```
 
+To verify a download against the published checksums:
 
+```bash
+curl -fsSL https://github.com | sha256sum --ignore-missing -c -
+```
+
+##  Data Migration
+
+If you are  migrating from another app, you can migrate data by creating .sql files for the corresponding table underneath the seed folder. The application will import these on the next run.
+
+|Filename| Example insert statement|
+| - | - |
+|channel_unavailable.sql|INSERT INTO channel_unavailable (id, service, reason)
+VALUES ... ON CONFLICT(id) DO NOTHING;|
+|video_unavailable.sql|INSERT INTO video_unavailable (id, service, reason) VALUES ... |
+|video_unwanted.sql|INSERT INTO video_unwanted (service, id) ...  ON CONFLICT(id) DO NOTHING;|
+|video_wanted.sql|INSERT INTO video_wanted ( service, type, url, description) VALUES ...  ON CONFLICT(id) DO NOTHING;|
+
+Manually remove the sql files after import is completed.
 
 ## Useful Links
 

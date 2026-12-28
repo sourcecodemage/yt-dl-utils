@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"fmt"
 	"os"
 	"strings"
 
@@ -16,11 +17,24 @@ import (
 //go:embed VERSION
 var version string
 
+var (
+	commit = ""
+	date   = ""
+)
+
 // main function orchestrates the command-line interface and dispatches commands to their respective handlers.
 func main() {
 
 	appConfig := config.NewAppConfig()
-	cmd.Version = strings.TrimSpace(version)
+
+	v := strings.TrimSpace(version)
+	if commit != "" {
+		v = fmt.Sprintf("%s-dev+%s", v, commit)
+	}
+	if date != "" {
+		v = fmt.Sprintf("%s (%s)", v, date)
+	}
+	cmd.Version = v
 
 	cli := cmd.CLI{}
 	parser, err := kong.New(&cli,
