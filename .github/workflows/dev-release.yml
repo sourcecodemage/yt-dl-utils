@@ -1,0 +1,51 @@
+name: Rolling Dev Pre-release
+
+on:
+  push:
+    branches:
+      - main # Triggers ONLY on pushes or PR merges to 'main'
+
+permissions:
+  contents: write # Required to force-update the 'dev' tag and release assets
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet and test
+        run: |
+          make vet
+          make test
+
+      - name: Build binaries using Makefile
+        run: |
+          make build-linux build-windows build-darwin
+          cd bin
+          sha256sum * > checksums.txt
+
+      - name: Force-update 'dev' tag to latest main commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git tag -f dev
+          git push -f origin dev
+
+      - name: Publish rolling 'dev' pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev
+          name: Dev Build (Rolling)
+          body: |
+            Automated development build from `main` (${{ github.sha }}).
+            *Not an official versioned release.*
+          prerelease: true
+          make_latest: false
+          files: bin/*

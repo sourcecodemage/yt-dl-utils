@@ -7,3 +7,5 @@ lists/*
 logs/*
 workdir/*
 .*
+!.github
+!.gitignore
