@@ -1,7 +1,9 @@
 package main
 
 import (
+	_ "embed"
 	"os"
+	"strings"
 
 	"github.com/alecthomas/kong"
 	"github.com/sourcecodemage/yt-dl-utils/internal/app"
@@ -11,14 +13,14 @@ import (
 	"github.com/sourcecodemage/yt-dl-utils/internal/log"
 )
 
+//go:embed VERSION
+var version string
+
 // main function orchestrates the command-line interface and dispatches commands to their respective handlers.
 func main() {
 
 	appConfig := config.NewAppConfig()
-	if err := log.Init(appConfig.ConsoleLogLevel); err != nil {
-		errs.LogFatalError(err)
-		os.Exit(1)
-	}
+	cmd.Version = strings.TrimSpace(version)
 
 	cli := cmd.CLI{}
 	parser, err := kong.New(&cli,
@@ -37,6 +39,19 @@ func main() {
 		errs.LogFatalError(err)
 		os.Exit(1)
 	}
+	if ctx.Command() == "version" {
+		if err := ctx.Run(); err != nil {
+			errs.LogFatalError(err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if err := log.Init(appConfig.ConsoleLogLevel); err != nil {
+		errs.LogFatalError(err)
+		os.Exit(1)
+	}
+
 	appConfig.AppHomeDir = cli.AppHomeDir
 	myApp := app.NewApp(appConfig, ctx)
 

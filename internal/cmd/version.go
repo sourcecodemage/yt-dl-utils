@@ -2,7 +2,7 @@ package cmd
 
 import "fmt"
 
-// Version is the CLI version; override at build time with -ldflags "-X .../internal/cmd.Version=x.y.z".
+// Version is populated from the VERSION file by main.
 var Version = "dev"
 
 type VersionCmd struct{}

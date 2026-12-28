@@ -52,7 +52,7 @@ func initializeApplication(g InitConfig) error {
 		data = append(data, '\n')
 
 		if _, err := f.Write(data); err != nil {
-			return fmt.Errorf("write default config: %w", err)
+			return fmt.Errorf("write default config: %w", errs.Wrap(err))
 		}
 
 		_, err = f.WriteString("\n// LibraryDir: \"enter library directory path here\"\n")
