@@ -26,6 +26,7 @@ type Ytdlp struct {
 	DownloadsDir        string
 	FfmpegFile          string
 	TempDir             string
+	updatedFile         string
 	YtdlpFile           string
 }
 
@@ -47,7 +48,7 @@ func validateExecutable(path, name string) error {
 	return nil
 }
 
-func NewYtdlp(ytdlpFile, ffmpegFile, appHomeDir, downloadsDir, tempDir string) (*Ytdlp, error) {
+func NewYtdlp(ytdlpFile, ffmpegFile, updatedFile, appHomeDir, downloadsDir, tempDir string) (*Ytdlp, error) {
 	y := &Ytdlp{}
 	y.BatchFile = filepath.Join(tempDir, "youtube_batch.txt")
 	y.ChannelBatchFile = filepath.Join(tempDir, "youtube_channel_batch.txt")
@@ -70,17 +71,52 @@ func NewYtdlp(ytdlpFile, ffmpegFile, appHomeDir, downloadsDir, tempDir string) (
 	if err := validateExecutable(y.YtdlpFile, "yt-dlp"); err != nil {
 		return nil, errs.Wrap(err, slog.String("YtdlpFile", y.YtdlpFile))
 	}
+	y.updatedFile = updatedFile
 
 	return y, nil
 }
 
 func (y *Ytdlp) Update() error {
+	if y.updatedFile == "" {
+		return fmt.Errorf("Update ytdlp: updated file path is not set")
+	}
+
+	_, err := os.Stat(y.updatedFile)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return fmt.Errorf("Checking if updatedFile exists: %w", errs.Wrap(err, slog.String("UpdatedFile", y.updatedFile)))
+		}
+	} else {
+		// read in  the	existing file
+		content, err := os.ReadFile(y.updatedFile)
+		if err != nil {
+			return fmt.Errorf("Read updated file: %w", errs.Wrap(err, slog.String("UpdatedFile", y.updatedFile)))
+		}
+		today := time.Now().Format("2006-01-02")
+		if strings.TrimSpace(string(content)) == today {
+			return nil
+		}
+
+	}
 
 	cmd := exec.Command(y.YtdlpFile, "--update-to", "nightly")
 	cmd.Dir = y.TempDir
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("Update ytdlp: %w", errs.Wrap(err))
 	}
+	if err := os.WriteFile(y.updatedFile, []byte(time.Now().Format("2006-01-02")+"\n"), 0644); err != nil {
+		return fmt.Errorf("Update ytdlp: write updated file: %w", errs.Wrap(err, slog.String("UpdatedFile", y.updatedFile)))
+	}
+
+	updatedFileFd, err := os.Create(y.updatedFile)
+	if err != nil {
+		return fmt.Errorf("Create updated file: %w", errs.Wrap(err, slog.String("UpdatedFile", y.updatedFile)))
+	}
+	defer updatedFileFd.Close()
+	if _, err := updatedFileFd.WriteString(string([]byte(time.Now().Format("2006-01-02") + "\n"))); err != nil {
+		return fmt.Errorf("Write updated file: %w", errs.Wrap(err, slog.String("UpdatedFile", y.updatedFile)))
+	}
+
 	return nil
 
 }
